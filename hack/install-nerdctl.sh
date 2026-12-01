@@ -13,7 +13,7 @@
 
 set -eu
 
-trap 'rm -f /nerdctl.tar.gz "$0"' EXIT
+trap 'rm -f /nerdctl.tar.gz "$0"' EXIT HUP INT QUIT PIPE TERM
 
 version="${1:?usage: install-nerdctl.sh <version> <arch>}"
 arch="${2:?usage: install-nerdctl.sh <version> <arch>}"
