@@ -24,9 +24,7 @@ ARG NERDCTL_VERSION=2.4.2
 
 COPY hack/install-nerdctl.sh /install-nerdctl.sh
 
-RUN apk --no-cache add curl jq && \
-    sh /install-nerdctl.sh "${NERDCTL_VERSION}" "${TARGETARCH}" && \
-    rm -f /install-nerdctl.sh
+RUN apk --no-cache add curl jq && sh /install-nerdctl.sh "${NERDCTL_VERSION}" "${TARGETARCH}"
 
 WORKDIR /volume
 

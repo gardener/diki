@@ -13,6 +13,8 @@
 
 set -eu
 
+trap 'rm -f /nerdctl.tar.gz "$0"' EXIT
+
 version="${1:?usage: install-nerdctl.sh <version> <arch>}"
 arch="${2:?usage: install-nerdctl.sh <version> <arch>}"
 
@@ -36,4 +38,3 @@ curl -sLf "https://github.com/containerd/nerdctl/releases/download/v${version}/$
 echo "${digest}  /nerdctl.tar.gz" | sha256sum -c -
 
 tar -C /usr/local/bin -xzf /nerdctl.tar.gz nerdctl
-rm -f /nerdctl.tar.gz
