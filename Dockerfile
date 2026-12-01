@@ -20,10 +20,11 @@ ENTRYPOINT ["/diki"]
 FROM alpine:3.24.4 AS diki-ops-builder
 
 ARG TARGETARCH
+ARG NERDCTL_VERSION=2.4.2
 
-RUN apk --no-cache add curl &&\
-    curl -sLf https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-2.4.2-linux-${TARGETARCH}.tar.gz -o /nerdctl.tar.gz &&\
-    tar -C /usr/local/bin -xzvf nerdctl.tar.gz
+COPY hack/install-nerdctl.sh /install-nerdctl.sh
+
+RUN apk --no-cache add curl jq && sh /install-nerdctl.sh "${NERDCTL_VERSION}" "${TARGETARCH}"
 
 WORKDIR /volume
 
