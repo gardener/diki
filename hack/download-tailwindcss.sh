@@ -18,7 +18,6 @@ platform=$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/')-$(unam
 curl -Lf -o "${out_file}" "${base_url}/tailwindcss-${platform}"
 
 # The hardcoded checksum is only maintained for the linux-x64 build used by CI.
-# On other platforms (e.g. local macOS dev) the download is left unverified.
 if [ "${platform}" = "linux-x64" ]; then
   echo "${TAILWINDCSS_LINUX_X64_SHA256}  ${out_file}" | sha256sum -c -
 else
