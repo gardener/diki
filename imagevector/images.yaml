@@ -13,5 +13,5 @@ images:
 - name: gardenlinux-test
   sourceRepository: github.com/gardenlinux/gardenlinux
   repository: ghcr.io/gardenlinux/test
-  tag: 2150.12.0
+  tag: 2150.12.0@sha256:c7cbfa7649cb7386e894b4ccfb6481afd3e9ce1c61bf08b377cdab07bc7a935a
   targetVersion: 2150.12.0
