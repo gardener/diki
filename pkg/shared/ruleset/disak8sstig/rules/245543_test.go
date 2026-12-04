@@ -136,6 +136,18 @@ bar,for,bar,`
 				},
 			},
 			BeNil()),
+		Entry("should pass when token-auth-file is not set and options are used",
+			[]string{"--not-token-auth-file"}, &options,
+			corev1.Volume{Name: "static-token"},
+			&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: namespace}},
+			[]rule.CheckResult{
+				{
+					Status:  rule.Passed,
+					Message: "Option token-auth-file has not been set.",
+					Target:  target,
+				},
+			},
+			BeNil()),
 		Entry("should fail when token-auth-file is set",
 			[]string{"--token-auth-file=foo/bar"}, nil,
 			corev1.Volume{Name: "static-token"},
