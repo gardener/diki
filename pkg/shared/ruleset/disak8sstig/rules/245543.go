@@ -119,11 +119,11 @@ func (r *Rule245543) Run(ctx context.Context) (rule.RuleResult, error) {
 		return rule.Result(r, rule.ErroredCheckResult(err.Error(), target)), nil
 	}
 
-	if r.Options == nil {
-		if len(optSlice) == 0 {
-			return rule.Result(r, rule.PassedCheckResult(fmt.Sprintf("Option %s has not been set.", option), target)), nil
-		}
+	if len(optSlice) == 0 {
+		return rule.Result(r, rule.PassedCheckResult(fmt.Sprintf("Option %s has not been set.", option), target)), nil
+	}
 
+	if r.Options == nil {
 		return rule.Result(r, rule.FailedCheckResult(fmt.Sprintf("Option %s is set.", option), target)), nil
 	}
 
