@@ -948,6 +948,41 @@ var _ = Describe("utils", func() {
 			Expect(err).To(MatchError("deployments.apps \"foo\" not found"))
 		})
 
+		It("should skip replicaSets without owner references", func() {
+			deployment := basicDeployment.DeepCopy()
+			deployment.UID = "1"
+			ownedReplicaSet := basicReplicaSet.DeepCopy()
+			ownedReplicaSet.Name = "foo-owned"
+			ownedReplicaSet.OwnerReferences = []metav1.OwnerReference{
+				{
+					Name: "foo",
+					UID:  "1",
+					Kind: "Deployment",
+				},
+			}
+			ownedReplicaSet.UID = "2"
+			orphanReplicaSet := basicReplicaSet.DeepCopy()
+			orphanReplicaSet.Name = "foo-orphan"
+			orphanReplicaSet.UID = "3"
+			pod := basicPod.DeepCopy()
+			pod.OwnerReferences = []metav1.OwnerReference{
+				{
+					Name: "foo",
+					UID:  "2",
+					Kind: "ReplicaSet",
+				},
+			}
+			Expect(fakeClient.Create(ctx, deployment)).To(Succeed())
+			Expect(fakeClient.Create(ctx, ownedReplicaSet)).To(Succeed())
+			Expect(fakeClient.Create(ctx, orphanReplicaSet)).To(Succeed())
+			Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+
+			pods, err := utils.GetDeploymentPods(ctx, fakeClient, "foo", namespace)
+
+			Expect(pods).To(Equal([]corev1.Pod{*pod}))
+			Expect(err).To(BeNil())
+		})
+
 		It("should not return pods when relicaSet replicase are 0", func() {
 			deployment := basicDeployment.DeepCopy()
 			deployment.UID = "1"

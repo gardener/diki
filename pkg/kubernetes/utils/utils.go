@@ -284,6 +284,10 @@ func GetDeploymentPods(ctx context.Context, c client.Client, name, namespace str
 	var pods []corev1.Pod
 	for _, replicaSet := range replicaSets {
 		// When not specified replicaSet.Spec.Replicas defaults to 1: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/#replicas
+		if len(replicaSet.OwnerReferences) == 0 {
+			continue
+		}
+
 		ownerRef := replicaSet.OwnerReferences[0]
 		if ownerRef.UID == deployment.UID && ownerRef.Kind == "Deployment" && (replicaSet.Spec.Replicas == nil || *replicaSet.Spec.Replicas > 0) {
 			for _, pod := range allPods {
