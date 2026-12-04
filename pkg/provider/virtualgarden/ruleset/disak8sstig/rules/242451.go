@@ -185,11 +185,16 @@ func (r *Rule242451) checkPods(
 		return []rule.CheckResult{rule.ErroredCheckResult(err.Error(), execPodTarget)}
 	}
 
-	var (
-		execContainerID     = execPod.Status.ContainerStatuses[0].ContainerID
-		execBaseContainerID = strings.Split(execContainerID, "//")[1]
-		execContainerPath   = fmt.Sprintf("/run/containerd/io.containerd.runtime.v2.task/k8s.io/%s/rootfs", execBaseContainerID)
-	)
+	if len(execPod.Status.ContainerStatuses) == 0 {
+		return []rule.CheckResult{rule.ErroredCheckResult("exec pod has no container statuses", execPodTarget)}
+	}
+
+	execContainerID := execPod.Status.ContainerStatuses[0].ContainerID
+	execBaseContainerID, found := strings.CutPrefix(execContainerID, "containerd://")
+	if !found {
+		return []rule.CheckResult{rule.ErroredCheckResult("unexpected format for container ID", execPodTarget)}
+	}
+	execContainerPath := fmt.Sprintf("/run/containerd/io.containerd.runtime.v2.task/k8s.io/%s/rootfs", execBaseContainerID)
 
 	slices.SortFunc(pods, func(a, b corev1.Pod) int {
 		return cmp.Compare(a.Name, b.Name)
