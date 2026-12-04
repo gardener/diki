@@ -420,7 +420,7 @@ func FindFlagValueRaw(command []string, flag string) []string {
 		if found && (before == "" || before == "-") && (len(after) == 0 || after[0] == '=' || after[0] == ' ') {
 			if len(after) != 0 && after[0] == '=' {
 				after = after[1:]
-			} else if len(after) == 0 && idx+1 < len(command) && command[idx+1][0] != '-' {
+			} else if len(after) == 0 && idx+1 < len(command) && (len(command[idx+1]) == 0 || command[idx+1][0] != '-') {
 				after = command[idx+1]
 			}
 			result = append(result, strings.TrimSpace(after))

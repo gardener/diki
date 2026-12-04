@@ -1350,6 +1350,10 @@ var _ = Describe("utils", func() {
 			[]string{"--flag1  value1 ", "--flag2=value2", "--flag1 value3", "--flag4=value4", "--flag1=value5 "},
 			"flag1",
 			[]string{"value1", "value3", "value5"}),
+		Entry("should return an empty value when the next command element is empty",
+			[]string{"--flag1", "", "--flag2=value2"},
+			"flag1",
+			[]string{""}),
 	)
 
 	DescribeTable("#FindInnerValue",
