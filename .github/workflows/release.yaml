@@ -11,7 +11,7 @@ on:
 
 jobs:
   build:
-    uses: ./.github/workflows/build.yaml
+    uses: $/.github/workflows/build.yaml
     with:
       mode: release
     permissions:
@@ -74,6 +74,6 @@ jobs:
     secrets:
       GARDENER_GITHUB_WORKFLOW_PKG_MNGR_CLIENT_ID: ${{ secrets.GARDENER_GITHUB_WORKFLOW_PKG_MNGR_CLIENT_ID }}
       GARDENER_GITHUB_WORKFLOW_PKG_MNGR_APP_PRIVATE_KEY: ${{ secrets.GARDENER_GITHUB_WORKFLOW_PKG_MNGR_APP_PRIVATE_KEY }}
-    uses: ./.github/workflows/publish-to-package-repositories.yaml
+    uses: $/.github/workflows/publish-to-package-repositories.yaml
     with:
       version: ${{ needs.release-to-github-and-bump.outputs.version }}
