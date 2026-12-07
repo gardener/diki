@@ -11,7 +11,7 @@ on:
 
 jobs:
   build:
-    uses: ./.github/workflows/build.yaml
+    uses: $/.github/workflows/build.yaml
     with:
       mode: release
     secrets: inherit
@@ -72,6 +72,6 @@ jobs:
     needs:
       - release-to-github-and-bump
     secrets: inherit
-    uses: ./.github/workflows/publish-to-package-repositories.yaml
+    uses: $/.github/workflows/publish-to-package-repositories.yaml
     with:
       version: ${{ needs.release-to-github-and-bump.outputs.version }}

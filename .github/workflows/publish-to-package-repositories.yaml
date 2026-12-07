@@ -46,10 +46,13 @@ jobs:
       # ───── Compute SHA256 digests from release assets ───────────────────────
       - name: Compute SHA256 digests from release assets
         if: ${{ inputs.version != '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="${{ inputs.version }}"
-          base_url="https://github.com/${{ github.repository }}/releases/download/${tag}"
+          tag="${VERSION}"
+          base_url="https://github.com/${REPOSITORY}/releases/download/${tag}"
 
           compute_sha() {
             curl -fsSL "${base_url}/$1" | sha256sum | cut -d' ' -f1
@@ -80,6 +83,9 @@ jobs:
       # ───── Homebrew tap dispatch ────────────────────────────────────────────
       - name: Send update to ${{ github.repository_owner }}/homebrew-tap
         if: ${{ inputs.dry_run == false }}
+        env:
+          APP_TOKEN: ${{ steps.gardener-github-workflows.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           data=$(jq -n \
@@ -99,13 +105,16 @@ jobs:
                 linux_sha_arm64:$linux_sha_arm64}}')
           curl -X POST \
             -H 'Accept: application/vnd.github.everest-preview+json' \
-            -H "Authorization: Bearer ${{ steps.gardener-github-workflows.outputs.token }}" \
+            -H "Authorization: Bearer ${APP_TOKEN}" \
             -d "$data" \
-            "https://api.github.com/repos/${{ github.repository_owner }}/homebrew-tap/dispatches"
+            "https://api.github.com/repos/${OWNER}/homebrew-tap/dispatches"
 
       # ───── Chocolatey dispatch ──────────────────────────────────────────────
       - name: Send update to ${{ github.repository_owner }}/chocolatey-packages
         if: ${{ inputs.dry_run == false }}
+        env:
+          APP_TOKEN: ${{ steps.gardener-github-workflows.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           data=$(jq -n \
@@ -119,6 +128,6 @@ jobs:
                 windows_sha:$windows_sha}}')
           curl -X POST \
             -H 'Accept: application/vnd.github.everest-preview+json' \
-            -H "Authorization: Bearer ${{ steps.gardener-github-workflows.outputs.token }}" \
+            -H "Authorization: Bearer ${APP_TOKEN}" \
             -d "$data" \
-            "https://api.github.com/repos/${{ github.repository_owner}}/chocolatey-packages/dispatches"
+            "https://api.github.com/repos/${OWNER}/chocolatey-packages/dispatches"
