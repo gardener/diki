@@ -14,7 +14,6 @@ jobs:
     uses: ./.github/workflows/build.yaml
     with:
       mode: release
-    secrets: inherit
     permissions:
       contents: read
       packages: write
@@ -28,7 +27,8 @@ jobs:
       contents: write
       packages: write
       id-token: write
-    secrets: inherit
+    secrets:
+      slack-token: ${{ secrets.SLACK_APP_TOKEN_GARDENER_CICD }}
     with:
       release-commit-target: branch
       next-version: ${{ inputs.next-version }}
@@ -71,7 +71,9 @@ jobs:
       actions:  read
     needs:
       - release-to-github-and-bump
-    secrets: inherit
+    secrets:
+      GARDENER_GITHUB_WORKFLOW_PKG_MNGR_CLIENT_ID: ${{ secrets.GARDENER_GITHUB_WORKFLOW_PKG_MNGR_CLIENT_ID }}
+      GARDENER_GITHUB_WORKFLOW_PKG_MNGR_APP_PRIVATE_KEY: ${{ secrets.GARDENER_GITHUB_WORKFLOW_PKG_MNGR_APP_PRIVATE_KEY }}
     uses: ./.github/workflows/publish-to-package-repositories.yaml
     with:
       version: ${{ needs.release-to-github-and-bump.outputs.version }}

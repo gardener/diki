@@ -11,6 +11,13 @@ on:
         type: string
         required: true
         description: The released version (e.g. v0.x.0)
+    secrets:
+      GARDENER_GITHUB_WORKFLOW_PKG_MNGR_CLIENT_ID:
+        required: false
+        description: Client ID for the gardener-github-pkg-mngr GitHub App
+      GARDENER_GITHUB_WORKFLOW_PKG_MNGR_APP_PRIVATE_KEY:
+        required: false
+        description: Private key for the gardener-github-pkg-mngr GitHub App
   workflow_dispatch:
     inputs:
       version:
@@ -42,6 +49,7 @@ jobs:
           repositories: |
             homebrew-tap
             chocolatey-packages
+          permission-contents: write
 
       # ───── Compute SHA256 digests from release assets ───────────────────────
       - name: Compute SHA256 digests from release assets
