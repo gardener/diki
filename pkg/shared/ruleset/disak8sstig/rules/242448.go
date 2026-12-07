@@ -210,9 +210,11 @@ func (r *Rule242448) Run(ctx context.Context) (rule.RuleResult, error) {
 			continue
 		}
 
-		execContainerID := execPod.Status.ContainerStatuses[0].ContainerID
-		execBaseContainerID := strings.Split(execContainerID, "//")[1]
-		execContainerPath := fmt.Sprintf("/run/containerd/io.containerd.runtime.v2.task/k8s.io/%s/rootfs", execBaseContainerID)
+		execContainerPath, err := intutils.GetExecContainerPath(execPod)
+		if err != nil {
+			checkResults = append(checkResults, rule.ErroredCheckResult(err.Error(), execPodTarget))
+			continue
+		}
 
 		slices.SortFunc(pods, func(a, b corev1.Pod) int {
 			return cmp.Compare(a.Name, b.Name)

@@ -347,6 +347,21 @@ func MatchFileOwnersCases(
 	return checkResults
 }
 
+// GetExecContainerPath resolves the root filesystem path of the exec container of the given diki-ops pod.
+func GetExecContainerPath(execPod *corev1.Pod) (string, error) {
+	if len(execPod.Status.ContainerStatuses) == 0 {
+		return "", fmt.Errorf("pod %s/%s has no container statuses", execPod.Namespace, execPod.Name)
+	}
+
+	execContainerID := execPod.Status.ContainerStatuses[0].ContainerID
+	execBaseContainerID, found := strings.CutPrefix(execContainerID, "containerd://")
+	if !found {
+		return "", fmt.Errorf("pod %s/%s has unexpected container ID format: %q", execPod.Namespace, execPod.Name, execContainerID)
+	}
+
+	return fmt.Sprintf("/run/containerd/io.containerd.runtime.v2.task/k8s.io/%s/rootfs", execBaseContainerID), nil
+}
+
 // AssertType type-asserts v to T and returns a descriptive error including the
 // expected and actual types when the assertion fails.
 func AssertType[T any](v any) (T, error) {
