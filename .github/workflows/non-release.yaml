@@ -8,7 +8,6 @@ jobs:
     uses: ./.github/workflows/build.yaml
     with:
       mode: snapshot
-    secrets: inherit
     permissions:
       contents: read
       packages: write
