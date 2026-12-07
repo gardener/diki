@@ -9,7 +9,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -140,18 +139,11 @@ func (r *Rule242460) Run(ctx context.Context) (rule.RuleResult, error) {
 			continue
 		}
 
-		if len(execPod.Status.ContainerStatuses) == 0 {
-			checkResults = append(checkResults, rule.ErroredCheckResult("exec pod has no container statuses", execPodTarget))
+		execContainerPath, err := intutils.GetExecContainerPath(execPod)
+		if err != nil {
+			checkResults = append(checkResults, rule.ErroredCheckResult(err.Error(), execPodTarget))
 			continue
 		}
-
-		execContainerID := execPod.Status.ContainerStatuses[0].ContainerID
-		execBaseContainerID, found := strings.CutPrefix(execContainerID, "containerd://")
-		if !found {
-			checkResults = append(checkResults, rule.ErroredCheckResult("unexpected format for container ID", execPodTarget))
-			continue
-		}
-		execContainerPath := fmt.Sprintf("/run/containerd/io.containerd.runtime.v2.task/k8s.io/%s/rootfs", execBaseContainerID)
 
 		// TODO: this is done only because it makes testing this function easier
 		// can be reworked so that the call to sort is removed

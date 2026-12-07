@@ -482,4 +482,54 @@ var _ = Describe("utils", func() {
 				}),
 		)
 	})
+
+	Describe("#GetExecContainerPath", func() {
+		newPod := func(containerIDs ...string) *corev1.Pod {
+			pod := &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "diki-pod",
+					Namespace: "kube-system",
+				},
+			}
+			for _, id := range containerIDs {
+				pod.Status.ContainerStatuses = append(pod.Status.ContainerStatuses, corev1.ContainerStatus{ContainerID: id})
+			}
+			return pod
+		}
+
+		It("should return the container path for a valid container ID", func() {
+			path, err := utils.GetExecContainerPath(newPod("containerd://abc123"))
+
+			Expect(err).To(BeNil())
+			Expect(path).To(Equal("/run/containerd/io.containerd.runtime.v2.task/k8s.io/abc123/rootfs"))
+		})
+
+		It("should use the first container status when multiple are present", func() {
+			path, err := utils.GetExecContainerPath(newPod("containerd://first", "containerd://second"))
+
+			Expect(err).To(BeNil())
+			Expect(path).To(Equal("/run/containerd/io.containerd.runtime.v2.task/k8s.io/first/rootfs"))
+		})
+
+		It("should error when the pod has no container statuses", func() {
+			path, err := utils.GetExecContainerPath(newPod())
+
+			Expect(err).To(MatchError("pod kube-system/diki-pod has no container statuses"))
+			Expect(path).To(BeEmpty())
+		})
+
+		It("should error when the container ID has an unexpected format", func() {
+			path, err := utils.GetExecContainerPath(newPod("docker://abc123"))
+
+			Expect(err).To(MatchError(`pod kube-system/diki-pod has unexpected container ID format: "docker://abc123"`))
+			Expect(path).To(BeEmpty())
+		})
+
+		It("should error when the container ID is empty", func() {
+			path, err := utils.GetExecContainerPath(newPod(""))
+
+			Expect(err).To(MatchError(`pod kube-system/diki-pod has unexpected container ID format: ""`))
+			Expect(path).To(BeEmpty())
+		})
+	})
 })
