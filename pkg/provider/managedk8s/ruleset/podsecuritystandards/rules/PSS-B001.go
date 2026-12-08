@@ -110,23 +110,27 @@ func (r *RulePSSB001) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
+			podCheckResults   []rule.CheckResult
+			podTarget         = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
+			podWindowsOptions *corev1.WindowsSecurityContextOptions
 
 			checkHostProcess = func(target rule.Target, windowsOptions *corev1.WindowsSecurityContextOptions) error {
 				if windowsOptions == nil || windowsOptions.HostProcess == nil || !*windowsOptions.HostProcess {
 					return nil
 				}
+
 				accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
 				if err != nil {
 					return err
 				}
+
 				if accepted {
-					msg := cmp.Or(justification, "Pod accepted to have Host Process ability.")
+					msg := cmp.Or(justification, "Pod accepted to have the ability to run HostProcess containers")
 					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
 				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have Host Process ability.", target))
+					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", target))
 				}
+
 				return nil
 			}
 
@@ -138,13 +142,14 @@ func (r *RulePSSB001) Run(ctx context.Context) (rule.RuleResult, error) {
 			}
 		)
 
-		var podWindowsOptions *corev1.WindowsSecurityContextOptions
 		if pod.Spec.SecurityContext != nil {
 			podWindowsOptions = pod.Spec.SecurityContext.WindowsOptions
 		}
+
 		if err := checkHostProcess(podTarget, podWindowsOptions); err != nil {
 			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
 		}
+
 		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
 			if err := checkHostProcess(podTarget.With("container", c.Name), containerWindowsOptions(c.SecurityContext)); err != nil {
 				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
@@ -157,8 +162,9 @@ func (r *RulePSSB001) Run(ctx context.Context) (rule.RuleResult, error) {
 		}
 
 		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have Host Process ability.", podTarget))
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers", podTarget))
 		}
+
 		checkResults = append(checkResults, podCheckResults...)
 	}
 
