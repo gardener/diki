@@ -64,6 +64,10 @@ sast: $(GOSEC)
 sast-report: $(GOSEC)
 	@bash $(GARDENER_HACK_DIR)/sast.sh --gosec-report true
 
+.PHONY: zizmor
+zizmor: $(ZIZMOR)
+	$(ZIZMOR) --min-severity low --min-confidence low .github
+
 .PHONY: test-cov
 test-cov:
 	@bash $(GARDENER_HACK_DIR)/test-cover.sh ./cmd/... ./pkg/...
@@ -76,7 +80,7 @@ test-clean:
 verify: format check test sast
 
 .PHONY: verify-extended
-verify-extended: check-generate check format test test-cov test-clean sast-report
+verify-extended: check-generate check format test test-cov test-clean sast-report zizmor
 
 #### BUILD ####
 
