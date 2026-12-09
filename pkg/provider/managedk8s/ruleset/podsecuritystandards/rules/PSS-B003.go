@@ -50,7 +50,7 @@ type OptionsPSSB003 struct {
 }
 
 // Validate validates that option configurations are correctly defined.
-func (o *OptionsPSSB003) Validate(fldPath *field.Path) field.ErrorList {
+func (o OptionsPSSB003) Validate(fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
 
 	acceptedPodsPath := fldPath.Child("acceptedPods")
@@ -112,6 +112,26 @@ func (r *RulePSSB003) Run(ctx context.Context) (rule.RuleResult, error) {
 		var (
 			podCheckResults []rule.CheckResult
 			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
+
+			checkPrivileged = func(target rule.Target, sc *corev1.SecurityContext) error {
+				if sc == nil || sc.Privileged == nil || !*sc.Privileged {
+					return nil
+				}
+
+				accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+				if err != nil {
+					return err
+				}
+
+				if accepted {
+					msg := cmp.Or(justification, "Pod accepted to have the ability to run privileged containers")
+					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
+				} else {
+					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run privileged containers", target))
+				}
+
+				return nil
+			}
 		)
 
 		if utils.MatchLabels(pod.Labels, map[string]string{
@@ -121,31 +141,20 @@ func (r *RulePSSB003) Run(ctx context.Context) (rule.RuleResult, error) {
 			continue
 		}
 
-		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
-		if err != nil {
-			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
-		}
-		if accepted {
-			msg := cmp.Or(justification, "Pod accepted to have privileged containers.")
-			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
-			continue
-		}
-
-		checkPrivileged := func(name string, sc *corev1.SecurityContext) {
-			if sc != nil && sc.Privileged != nil && *sc.Privileged {
-				podCheckResults = append(podCheckResults, rule.FailedCheckResult("Container must not run in privileged mode.", podTarget.With("container", name)))
+		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
+			if err := checkPrivileged(podTarget.With("container", c.Name), c.SecurityContext); err != nil {
+				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
 			}
 		}
 
-		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			checkPrivileged(c.Name, c.SecurityContext)
-		}
 		for _, c := range pod.Spec.EphemeralContainers {
-			checkPrivileged(c.Name, c.SecurityContext)
+			if err := checkPrivileged(podTarget.With("container", c.Name), c.SecurityContext); err != nil {
+				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			}
 		}
 
 		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have privileged containers.", podTarget))
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to run privileged containers", podTarget))
 		}
 		checkResults = append(checkResults, podCheckResults...)
 	}
