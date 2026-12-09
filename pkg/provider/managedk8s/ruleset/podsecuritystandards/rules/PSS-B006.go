@@ -111,31 +111,37 @@ func (r *RulePSSB006) Run(ctx context.Context) (rule.RuleResult, error) {
 		var (
 			podCheckResults []rule.CheckResult
 			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
-		)
 
-		checkContainerPorts := func(containerName string, ports []corev1.ContainerPort) error {
-			for _, port := range ports {
-				if port.HostPort == 0 {
-					continue
+			checkContainerPorts = func(containerName string, ports []corev1.ContainerPort) error {
+				for _, port := range ports {
+					if port.HostPort == 0 {
+						continue
+					}
+
+					accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+					if err != nil {
+						return err
+					}
+
+					target := podTarget.With("container", containerName, "details", fmt.Sprintf("hostPort: %d", port.HostPort))
+					if accepted {
+						msg := cmp.Or(justification, "Pod accepted to have the ability to use host ports")
+						podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
+					} else {
+						podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to use host ports", target))
+					}
 				}
-				target := podTarget.With("container", containerName, "details", fmt.Sprintf("hostPort: %d", port.HostPort))
-				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
-					return err
-				} else if accepted {
-					msg := cmp.Or(justification, "Pod accepted to use hostPort.")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not use hostPort.", target))
-				}
+
+				return nil
 			}
-			return nil
-		}
+		)
 
 		for _, container := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
 			if err := checkContainerPorts(container.Name, container.Ports); err != nil {
 				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
 			}
 		}
+
 		for _, ephemeralContainer := range pod.Spec.EphemeralContainers {
 			if err := checkContainerPorts(ephemeralContainer.Name, ephemeralContainer.Ports); err != nil {
 				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
@@ -143,7 +149,7 @@ func (r *RulePSSB006) Run(ctx context.Context) (rule.RuleResult, error) {
 		}
 
 		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not use hostPort.", podTarget))
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to use host ports", podTarget))
 		}
 		checkResults = append(checkResults, podCheckResults...)
 	}
