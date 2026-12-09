@@ -48,7 +48,7 @@ type OptionsPSSB002 struct {
 }
 
 // Validate validates that option configurations are correctly defined.
-func (o *OptionsPSSB002) Validate(fldPath *field.Path) field.ErrorList {
+func (o OptionsPSSB002) Validate(fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
 
 	acceptedPodsPath := fldPath.Child("acceptedPods")
@@ -119,22 +119,23 @@ func (r *RulePSSB002) Run(ctx context.Context) (rule.RuleResult, error) {
 			continue
 		}
 
-		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
-		if err != nil {
-			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
-		}
-		if accepted {
-			msg := cmp.Or(justification, "Pod accepted to share host namespaces.")
-			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
-			continue
-		}
-
 		if pod.Spec.HostNetwork || pod.Spec.HostPID || pod.Spec.HostIPC {
-			checkResults = append(checkResults, rule.FailedCheckResult("Pod must not share host namespaces.", podTarget))
+			accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+			if err != nil {
+				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			}
+
+			if accepted {
+				msg := cmp.Or(justification, "Pod accepted to have the ability to share host namespaces")
+				checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			} else {
+				checkResults = append(checkResults, rule.FailedCheckResult("Pod must not have the ability to share host namespaces", podTarget))
+			}
+
 			continue
 		}
 
-		checkResults = append(checkResults, rule.PassedCheckResult("Pod does not share host namespaces.", podTarget))
+		checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to share host namespaces", podTarget))
 	}
 
 	return rule.Result(r, checkResults...), nil
