@@ -114,12 +114,14 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 			if sc == nil || sc.Capabilities == nil {
 				return "", false
 			}
+
 			for _, c := range sc.Capabilities.Add {
 				normalized := strings.TrimPrefix(strings.ToUpper(string(c)), "CAP_")
 				if !baselineAllowedCapabilities.Has(normalized) {
 					return c, true
 				}
 			}
+
 			return "", false
 		}
 	)
