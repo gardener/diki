@@ -48,7 +48,7 @@ type OptionsPSSB005 struct {
 }
 
 // Validate validates that option configurations are correctly defined.
-func (o *OptionsPSSB005) Validate(fldPath *field.Path) field.ErrorList {
+func (o OptionsPSSB005) Validate(fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
 
 	acceptedPodsPath := fldPath.Child("acceptedPods")
@@ -124,20 +124,25 @@ func (r *RulePSSB005) Run(ctx context.Context) (rule.RuleResult, error) {
 			if volume.HostPath == nil {
 				continue
 			}
+
 			uses = true
-			volumeTarget := podTarget.With("volume", volume.Name)
-			if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels, volume.Name); err != nil {
+
+			accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels, volume.Name)
+			if err != nil {
 				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
-			} else if accepted {
-				msg := cmp.Or(justification, "Pod accepted to use volume of type hostPath.")
+			}
+
+			volumeTarget := podTarget.With("volume", volume.Name)
+			if accepted {
+				msg := cmp.Or(justification, "Pod accepted to have the ability to use hostPath volumes")
 				checkResults = append(checkResults, rule.AcceptedCheckResult(msg, volumeTarget))
 			} else {
-				checkResults = append(checkResults, rule.FailedCheckResult("Pod must not use volumes of type hostPath.", volumeTarget))
+				checkResults = append(checkResults, rule.FailedCheckResult("Pod must not have the ability to use hostPath volumes", volumeTarget))
 			}
 		}
 
 		if !uses {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not use volumes of type hostPath.", podTarget))
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to use hostPath volumes", podTarget))
 		}
 	}
 
