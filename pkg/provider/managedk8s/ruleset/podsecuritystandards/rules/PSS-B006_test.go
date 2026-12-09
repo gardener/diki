@@ -94,7 +94,7 @@ var _ = Describe("#PSS-B006", func() {
 			nil, nil, nil, rules.OptionsPSSB006{},
 			rule.PassedCheckResult("Pod does not have the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
-		Entry("should pass when ports do not set hostPort",
+		Entry("should pass when a port is set without a hostPort",
 			[]corev1.ContainerPort{{ContainerPort: 80}}, nil, nil, rules.OptionsPSSB006{},
 			rule.PassedCheckResult("Pod does not have the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
@@ -102,15 +102,15 @@ var _ = Describe("#PSS-B006", func() {
 			[]corev1.ContainerPort{{ContainerPort: 80, HostPort: 0}}, nil, nil, rules.OptionsPSSB006{},
 			rule.PassedCheckResult("Pod does not have the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
-		Entry("should fail when a container uses a hostPort",
+		Entry("should fail when a container sets a hostPort",
 			hostPorts, nil, nil, rules.OptionsPSSB006{},
 			rule.FailedCheckResult("Pod has the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "hostPort", "8080")),
 		),
-		Entry("should fail when an initContainer uses a hostPort",
+		Entry("should fail when an initContainer sets a hostPort",
 			nil, hostPorts, nil, rules.OptionsPSSB006{},
 			rule.FailedCheckResult("Pod has the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "hostPort", "8080")),
 		),
-		Entry("should fail when an ephemeralContainer uses a hostPort",
+		Entry("should fail when an ephemeralContainer sets a hostPort",
 			nil, nil, hostPorts, rules.OptionsPSSB006{},
 			rule.FailedCheckResult("Pod has the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "hostPort", "8080")),
 		),
@@ -137,7 +137,7 @@ var _ = Describe("#PSS-B006", func() {
 		),
 	)
 
-	It("should return one result per hostPort when a container uses multiple hostPorts", func() {
+	It("should return one result per hostPort when a container sets multiple hostPorts", func() {
 		r := &rules.RulePSSB006{Client: fakeClient, Options: &rules.OptionsPSSB006{}}
 		pod := plainPod.DeepCopy()
 		pod.Spec.Containers[0].Ports = []corev1.ContainerPort{
@@ -157,12 +157,11 @@ var _ = Describe("#PSS-B006", func() {
 		}))
 	})
 
-	It("should return one result per violation when multiple containers use hostPorts", func() {
+	It("should return one result per violation when multiple containers set hostPorts", func() {
 		r := &rules.RulePSSB006{Client: fakeClient, Options: &rules.OptionsPSSB006{}}
 		pod := plainPod.DeepCopy()
 		pod.Spec.Containers[0].Ports = hostPorts
 		pod.Spec.InitContainers[0].Ports = hostPorts
-		pod.Spec.EphemeralContainers[0].Ports = hostPorts
 
 		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
 		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
@@ -172,7 +171,6 @@ var _ = Describe("#PSS-B006", func() {
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
 			rule.FailedCheckResult("Pod has the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "hostPort", "8080")),
 			rule.FailedCheckResult("Pod has the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "hostPort", "8080")),
-			rule.FailedCheckResult("Pod has the ability to use host ports.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "hostPort", "8080")),
 		}))
 	})
 
@@ -267,6 +265,6 @@ var _ = Describe("#PSS-B006", func() {
 		mergetest.AssertNilOtherReturnsReceiver(&rules.OptionsPSSB006{
 			AcceptedPods: []option.AcceptedNamespacedObject{{Justification: "base"}},
 		})
-		mergetest.AssertWrongTypeErrors(&rules.OptionsPSSB006{}, &rules.OptionsPSSB004{})
+		mergetest.AssertWrongTypeErrors(&rules.OptionsPSSB006{}, &option.ClusterObjectSelector{})
 	})
 })

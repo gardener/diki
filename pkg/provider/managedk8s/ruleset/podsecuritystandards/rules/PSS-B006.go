@@ -89,7 +89,7 @@ func (r *RulePSSB006) Run(ctx context.Context) (rule.RuleResult, error) {
 	var (
 		checkResults []rule.CheckResult
 
-		// getHostPorts returns all host ports set on the given container ports.
+		// getHostPorts returns all non-zero host ports from the given container ports.
 		getHostPorts = func(ports []corev1.ContainerPort) []int32 {
 			var hostPorts []int32
 			for _, p := range ports {
@@ -129,14 +129,14 @@ func (r *RulePSSB006) Run(ctx context.Context) (rule.RuleResult, error) {
 		)
 
 		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			for _, hostPort := range getHostPorts(c.Ports) {
-				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(hostPortFailMessage, podTarget.With("container", c.Name, "hostPort", strconv.Itoa(int(hostPort)))))
+			for _, hp := range getHostPorts(c.Ports) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(hostPortFailMessage, podTarget.With("container", c.Name, "hostPort", strconv.Itoa(int(hp)))))
 			}
 		}
 
 		for _, c := range pod.Spec.EphemeralContainers {
-			for _, hostPort := range getHostPorts(c.Ports) {
-				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(hostPortFailMessage, podTarget.With("container", c.Name, "hostPort", strconv.Itoa(int(hostPort)))))
+			for _, hp := range getHostPorts(c.Ports) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(hostPortFailMessage, podTarget.With("container", c.Name, "hostPort", strconv.Itoa(int(hp)))))
 			}
 		}
 
