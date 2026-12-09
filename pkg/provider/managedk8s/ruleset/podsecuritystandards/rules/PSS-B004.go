@@ -70,7 +70,7 @@ type OptionsPSSB004 struct {
 }
 
 // Validate validates that option configurations are correctly defined.
-func (o *OptionsPSSB004) Validate(fldPath *field.Path) field.ErrorList {
+func (o OptionsPSSB004) Validate(fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
 
 	acceptedPodsPath := fldPath.Child("acceptedPods")
@@ -112,12 +112,14 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 			if sc == nil || sc.Capabilities == nil {
 				return "", false
 			}
+
 			for _, c := range sc.Capabilities.Add {
 				normalized := strings.TrimPrefix(strings.ToUpper(string(c)), "CAP_")
 				if !baselineAllowedCapabilities.Has(normalized) {
 					return c, true
 				}
 			}
+
 			return "", false
 		}
 	)
@@ -154,15 +156,19 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 					return nil
 				}
 
-				containerTarget := podTarget.With("container", name, "capability", string(capability))
-				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
+				accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+				if err != nil {
 					return err
-				} else if accepted {
-					msg := cmp.Or(justification, "Pod accepted to add disallowed capabilities.")
+				}
+
+				containerTarget := podTarget.With("container", name, "capability", string(capability))
+				if accepted {
+					msg := cmp.Or(justification, "Pod accepted to have the ability to add disallowed capabilities")
 					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, containerTarget))
 				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not add capabilities beyond the allowed baseline list.", containerTarget))
+					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to add disallowed capabilities", containerTarget))
 				}
+
 				return nil
 			}
 		)
@@ -179,8 +185,9 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 		}
 
 		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not add disallowed capabilities.", podTarget))
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities", podTarget))
 		}
+
 		checkResults = append(checkResults, podCheckResults...)
 	}
 
