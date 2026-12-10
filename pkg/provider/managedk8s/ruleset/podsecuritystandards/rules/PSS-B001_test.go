@@ -152,7 +152,6 @@ var _ = Describe("#PSS-B001", func() {
 			nil, nil, nil, hostProcessSC, rules.OptionsPSSB001{},
 			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest")),
 		),
-		// Accept logic: consulted only after a violation is found (the redesign's guarantee).
 		Entry("should accept when container HostProcess is set to true and pod matches accept list",
 			nil, hostProcessSC, nil, nil, acceptedOptions,
 			rule.AcceptedCheckResult("foo justify", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
