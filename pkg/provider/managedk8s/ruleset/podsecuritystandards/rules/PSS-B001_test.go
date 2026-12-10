@@ -120,41 +120,42 @@ var _ = Describe("#PSS-B001", func() {
 		// unlike AllowPrivilegeEscalation which is insecure when unset.
 		Entry("should pass when security contexts are nil",
 			nil, nil, nil, nil, rules.OptionsPSSB001{},
-			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when pod security context has nil windows options",
 			&corev1.PodSecurityContext{}, nil, nil, nil, rules.OptionsPSSB001{},
-			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when container windows options has nil HostProcess",
 			nil, &corev1.SecurityContext{WindowsOptions: &corev1.WindowsSecurityContextOptions{}}, nil, nil, rules.OptionsPSSB001{},
-			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when HostProcess is set to false",
 			nil, &corev1.SecurityContext{WindowsOptions: &corev1.WindowsSecurityContextOptions{HostProcess: new(false)}}, nil, nil, rules.OptionsPSSB001{},
-			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		// Pod-level SecurityContext check: target has no "container" key.
 		Entry("should fail when pod-level HostProcess is set to true",
 			hostProcessPodSC, nil, nil, nil, rules.OptionsPSSB001{},
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		// Per-container checks: target includes "container" key.
 		Entry("should fail when container HostProcess is set to true",
 			nil, hostProcessSC, nil, nil, rules.OptionsPSSB001{},
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
 		),
 		Entry("should fail when initContainer HostProcess is set to true",
 			nil, nil, hostProcessSC, nil, rules.OptionsPSSB001{},
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest")),
 		),
 		Entry("should fail when ephemeralContainer HostProcess is set to true",
 			nil, nil, nil, hostProcessSC, rules.OptionsPSSB001{},
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest")),
 		),
+		// When accepted, the result collapses to a single pod-level Accepted entry (no "container" key).
 		Entry("should accept when container HostProcess is set to true and pod matches accept list",
 			nil, hostProcessSC, nil, nil, acceptedOptions,
-			rule.AcceptedCheckResult("foo justify", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.AcceptedCheckResult("foo justify", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should use default justification when accepted justification is empty",
 			nil, hostProcessSC, nil, nil,
@@ -168,13 +169,13 @@ var _ = Describe("#PSS-B001", func() {
 					},
 				},
 			},
-			rule.AcceptedCheckResult("Pod accepted to have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.AcceptedCheckResult("Pod accepted to have the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		// Key invariant of the redesign: a pod on the accept list that has no violation passes,
 		// it does not spuriously return Accepted.
 		Entry("should pass when pod matches accept list but HostProcess is not set",
 			nil, nil, nil, nil, acceptedOptions,
-			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 	)
 
@@ -190,8 +191,24 @@ var _ = Describe("#PSS-B001", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+		}))
+	})
+
+	It("should collapse to a single pod-level Accepted result when an accepted pod has multiple violations", func() {
+		r := &rules.RulePSSB001{Client: fakeClient, Options: &acceptedOptions}
+		pod := plainPod.DeepCopy()
+		pod.Spec.SecurityContext = hostProcessPodSC
+		pod.Spec.Containers[0].SecurityContext = hostProcessSC
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.AcceptedCheckResult("foo justify", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		}))
 	})
 
@@ -246,8 +263,8 @@ var _ = Describe("#PSS-B001", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo", "container", "test")),
-			rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run HostProcess containers.", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo", "container", "test")),
 		}))
 	})
 
