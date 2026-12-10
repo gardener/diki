@@ -85,6 +85,17 @@ func (o *OptionsPSSB001) Merge(other option.MergeableOption) (option.MergeableOp
 func (r *RulePSSB001) Run(ctx context.Context) (rule.RuleResult, error) {
 	var (
 		checkResults []rule.CheckResult
+
+		isHostProcess = func(windowsOptions *corev1.WindowsSecurityContextOptions) bool {
+			return windowsOptions != nil && windowsOptions.HostProcess != nil && *windowsOptions.HostProcess
+		}
+
+		containerWindowsOptions = func(sc *corev1.SecurityContext) *corev1.WindowsSecurityContextOptions {
+			if sc == nil {
+				return nil
+			}
+			return sc.WindowsOptions
+		}
 	)
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
@@ -113,51 +124,48 @@ func (r *RulePSSB001) Run(ctx context.Context) (rule.RuleResult, error) {
 			podCheckResults   []rule.CheckResult
 			podTarget         = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 			podWindowsOptions *corev1.WindowsSecurityContextOptions
-
-			checkHostProcess = func(target rule.Target, windowsOptions *corev1.WindowsSecurityContextOptions) error {
-				if windowsOptions == nil || windowsOptions.HostProcess == nil || !*windowsOptions.HostProcess {
-					return nil
-				}
-
-				accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
-				if err != nil {
-					return err
-				}
-
-				if accepted {
-					msg := cmp.Or(justification, "Pod accepted to have the ability to run HostProcess containers")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", target))
-				}
-
-				return nil
-			}
-
-			containerWindowsOptions = func(sc *corev1.SecurityContext) *corev1.WindowsSecurityContextOptions {
-				if sc == nil {
-					return nil
-				}
-				return sc.WindowsOptions
-			}
 		)
 
 		if pod.Spec.SecurityContext != nil {
 			podWindowsOptions = pod.Spec.SecurityContext.WindowsOptions
 		}
 
-		if err := checkHostProcess(podTarget, podWindowsOptions); err != nil {
-			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		if isHostProcess(podWindowsOptions) {
+			if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
+				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			} else if accepted {
+				msg := cmp.Or(justification, "Pod accepted to have the ability to run HostProcess containers")
+				podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, podTarget))
+			} else {
+				podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", podTarget))
+			}
 		}
 
 		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			if err := checkHostProcess(podTarget.With("container", c.Name), containerWindowsOptions(c.SecurityContext)); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			if isHostProcess(containerWindowsOptions(c.SecurityContext)) {
+				containerTarget := podTarget.With("container", c.Name)
+				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
+					return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+				} else if accepted {
+					msg := cmp.Or(justification, "Pod accepted to have the ability to run HostProcess containers")
+					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, containerTarget))
+				} else {
+					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", containerTarget))
+				}
 			}
 		}
+
 		for _, c := range pod.Spec.EphemeralContainers {
-			if err := checkHostProcess(podTarget.With("container", c.Name), containerWindowsOptions(c.SecurityContext)); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			if isHostProcess(containerWindowsOptions(c.SecurityContext)) {
+				containerTarget := podTarget.With("container", c.Name)
+				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
+					return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+				} else if accepted {
+					msg := cmp.Or(justification, "Pod accepted to have the ability to run HostProcess containers")
+					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, containerTarget))
+				} else {
+					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run HostProcess containers", containerTarget))
+				}
 			}
 		}
 
