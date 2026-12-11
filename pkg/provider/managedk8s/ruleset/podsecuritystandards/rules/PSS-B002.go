@@ -83,9 +83,7 @@ func (o *OptionsPSSB002) Merge(other option.MergeableOption) (option.MergeableOp
 
 // Run implements [rule.Rule].
 func (r *RulePSSB002) Run(ctx context.Context) (rule.RuleResult, error) {
-	var (
-		checkResults []rule.CheckResult
-	)
+	var checkResults []rule.CheckResult
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
 	if err != nil {
@@ -129,7 +127,7 @@ func (r *RulePSSB002) Run(ctx context.Context) (rule.RuleResult, error) {
 				msg := cmp.Or(justification, "Pod accepted to have the ability to share host namespaces")
 				checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
 			} else {
-				checkResults = append(checkResults, rule.FailedCheckResult("Pod must not have the ability to share host namespaces", podTarget))
+				checkResults = append(checkResults, rule.FailedCheckResult("Pod has the ability to share host namespaces", podTarget))
 			}
 
 			continue

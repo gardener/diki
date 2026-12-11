@@ -5,6 +5,6 @@
 package rules
 
 type RuleOption interface {
-	OptionsPSSB001
-	OptionsPSSB002
+	OptionsPSSB001 |
+		OptionsPSSB002
 }

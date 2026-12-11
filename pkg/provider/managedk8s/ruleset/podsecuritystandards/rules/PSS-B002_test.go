@@ -255,6 +255,6 @@ var _ = Describe("#PSS-B002", func() {
 		mergetest.AssertNilOtherReturnsReceiver(&rules.OptionsPSSB002{
 			AcceptedPods: []option.AcceptedNamespacedObject{{Justification: "base"}},
 		})
-		mergetest.AssertWrongTypeErrors(&rules.OptionsPSSB002{}, &option.ClusterObjectSelector{})
+		mergetest.AssertWrongTypeErrors(&rules.OptionsPSSB002{}, &rules.OptionsPSSB001{})
 	})
 })
