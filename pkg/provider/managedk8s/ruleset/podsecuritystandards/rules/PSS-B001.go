@@ -26,10 +26,6 @@ var (
 	_ option.MergeableOption = &OptionsPSSB001{}
 )
 
-const (
-	hostProcessFailMessage = "Pod has the ability to run HostProcess containers."
-)
-
 type RulePSSB001 struct {
 	Client  client.Client
 	Options *OptionsPSSB001
@@ -87,6 +83,8 @@ func (o *OptionsPSSB001) Merge(other option.MergeableOption) (option.MergeableOp
 
 // Run implements [rule.Rule].
 func (r *RulePSSB001) Run(ctx context.Context) (rule.RuleResult, error) {
+	const hostProcessFailMessage = "Pod has the ability to run HostProcess containers."
+
 	var (
 		checkResults []rule.CheckResult
 
