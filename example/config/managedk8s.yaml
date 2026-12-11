@@ -343,6 +343,14 @@ providers:                   # contains information about known providers
     #           foo: bar
     #       labelSelector: {}
     #       justification: "Justification"
+    # - ruleID: "PSS-B002"
+    #   args:
+    #     acceptedPods:
+    #     - namespaceLabelSelector:
+    #         matchLabels:
+    #           foo: bar
+    #       labelSelector: {}
+    #       justification: "Justification"
 # metadata: # optional, additional metadata to be added to summary json report
 #   foo: bar
 #   bar:
