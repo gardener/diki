@@ -36,7 +36,7 @@ func (r *RulePSSB002) ID() string {
 }
 
 func (r *RulePSSB002) Name() string {
-	return "Sharing the host namespaces must be disallowed."
+	return "Host Namespaces"
 }
 
 func (r *RulePSSB002) Severity() rule.SeverityLevel {
