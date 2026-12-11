@@ -92,31 +92,31 @@ var _ = Describe("#PSS-B003", func() {
 
 		Entry("should pass when no securityContext is set",
 			nil, nil, nil, rules.OptionsPSSB003{},
-			rule.PassedCheckResult("Pod does not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when securityContext does not set privileged",
 			&corev1.SecurityContext{}, nil, nil, rules.OptionsPSSB003{},
-			rule.PassedCheckResult("Pod does not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when privileged is set to false",
 			&corev1.SecurityContext{Privileged: new(false)}, nil, nil, rules.OptionsPSSB003{},
-			rule.PassedCheckResult("Pod does not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should fail when a container runs privileged",
 			privilegedSC, nil, nil, rules.OptionsPSSB003{},
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
 		),
 		Entry("should fail when an initContainer runs privileged",
 			nil, privilegedSC, nil, rules.OptionsPSSB003{},
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest")),
 		),
 		Entry("should fail when an ephemeralContainer runs privileged",
 			nil, nil, privilegedSC, rules.OptionsPSSB003{},
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest")),
 		),
 		Entry("should accept a violation with a custom justification when the pod is accept-listed",
 			privilegedSC, nil, nil, acceptedOptions,
-			rule.AcceptedCheckResult("privileged containers are accepted", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.AcceptedCheckResult("privileged containers are accepted", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should accept a violation with the default justification when none is configured",
 			privilegedSC, nil, nil, rules.OptionsPSSB003{
@@ -129,11 +129,11 @@ var _ = Describe("#PSS-B003", func() {
 					},
 				},
 			},
-			rule.AcceptedCheckResult("Pod accepted to have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.AcceptedCheckResult("Pod accepted to have the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass an accept-listed pod that has no violation",
 			nil, nil, nil, acceptedOptions,
-			rule.PassedCheckResult("Pod does not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 	)
 
@@ -149,8 +149,25 @@ var _ = Describe("#PSS-B003", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest")),
+		}))
+	})
+
+	It("should collapse to a single pod-level Accepted result when an accepted pod has multiple violations", func() {
+		r := &rules.RulePSSB003{Client: fakeClient, Options: &acceptedOptions}
+		pod := plainPod.DeepCopy()
+		pod.Spec.Containers[0].SecurityContext = privilegedSC
+		pod.Spec.InitContainers[0].SecurityContext = privilegedSC
+		pod.Spec.EphemeralContainers[0].SecurityContext = privilegedSC
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.AcceptedCheckResult("privileged containers are accepted", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		}))
 	})
 
@@ -205,8 +222,8 @@ var _ = Describe("#PSS-B003", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo", "container", "test")),
-			rule.FailedCheckResult("Pod must not have the ability to run privileged containers", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo", "container", "test")),
+			rule.FailedCheckResult("Pod has the ability to run privileged containers.", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo", "container", "test")),
 		}))
 	})
 
@@ -241,6 +258,6 @@ var _ = Describe("#PSS-B003", func() {
 		mergetest.AssertNilOtherReturnsReceiver(&rules.OptionsPSSB003{
 			AcceptedPods: []option.AcceptedNamespacedObject{{Justification: "base"}},
 		})
-		mergetest.AssertWrongTypeErrors(&rules.OptionsPSSB003{}, &option.ClusterObjectSelector{})
+		mergetest.AssertWrongTypeErrors(&rules.OptionsPSSB003{}, &rules.OptionsPSSB002{})
 	})
 })

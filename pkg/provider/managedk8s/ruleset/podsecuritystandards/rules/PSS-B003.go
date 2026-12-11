@@ -38,7 +38,7 @@ func (r *RulePSSB003) ID() string {
 }
 
 func (r *RulePSSB003) Name() string {
-	return "Privileged Pods disable most security mechanisms and must be disallowed."
+	return "Privileged Containers"
 }
 
 func (r *RulePSSB003) Severity() rule.SeverityLevel {
@@ -85,7 +85,15 @@ func (o *OptionsPSSB003) Merge(other option.MergeableOption) (option.MergeableOp
 
 // Run implements [rule.Rule].
 func (r *RulePSSB003) Run(ctx context.Context) (rule.RuleResult, error) {
-	var checkResults []rule.CheckResult
+	const privilegedFailMessage = "Pod has the ability to run privileged containers."
+
+	var (
+		checkResults []rule.CheckResult
+
+		isPrivileged = func(sc *corev1.SecurityContext) bool {
+			return sc != nil && sc.Privileged != nil && *sc.Privileged
+		}
+	)
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
 	if err != nil {
@@ -110,28 +118,8 @@ func (r *RulePSSB003) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
-
-			checkPrivileged = func(target rule.Target, sc *corev1.SecurityContext) error {
-				if sc == nil || sc.Privileged == nil || !*sc.Privileged {
-					return nil
-				}
-
-				accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
-				if err != nil {
-					return err
-				}
-
-				if accepted {
-					msg := cmp.Or(justification, "Pod accepted to have the ability to run privileged containers")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not have the ability to run privileged containers", target))
-				}
-
-				return nil
-			}
+			failedPodCheckResults []rule.CheckResult
+			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
 		if utils.MatchLabels(pod.Labels, map[string]string{
@@ -142,21 +130,34 @@ func (r *RulePSSB003) Run(ctx context.Context) (rule.RuleResult, error) {
 		}
 
 		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			if err := checkPrivileged(podTarget.With("container", c.Name), c.SecurityContext); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			if isPrivileged(c.SecurityContext) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(privilegedFailMessage, podTarget.With("container", c.Name)))
 			}
 		}
 
 		for _, c := range pod.Spec.EphemeralContainers {
-			if err := checkPrivileged(podTarget.With("container", c.Name), c.SecurityContext); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			if isPrivileged(c.SecurityContext) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(privilegedFailMessage, podTarget.With("container", c.Name)))
 			}
 		}
 
-		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to run privileged containers", podTarget))
+		if len(failedPodCheckResults) == 0 {
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to run privileged containers.", podTarget))
+			continue
 		}
-		checkResults = append(checkResults, podCheckResults...)
+
+		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+		if err != nil {
+			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		}
+
+		if accepted {
+			msg := cmp.Or(justification, "Pod accepted to have the ability to run privileged containers.")
+			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			continue
+		}
+
+		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
 	return rule.Result(r, checkResults...), nil
