@@ -36,7 +36,7 @@ func (r *RulePSSB001) ID() string {
 }
 
 func (r *RulePSSB001) Name() string {
-	return "Windows Pods should not run Host Process containers, as it enables privileged access to the Windows host machine."
+	return "Host Process"
 }
 
 func (r *RulePSSB001) Severity() rule.SeverityLevel {
