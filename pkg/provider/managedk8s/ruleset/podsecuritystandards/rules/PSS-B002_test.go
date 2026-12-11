@@ -98,15 +98,15 @@ var _ = Describe("#PSS-B002", func() {
 		),
 		Entry("should fail when hostNetwork is set to true",
 			true, false, false, rules.OptionsPSSB002{},
-			rule.FailedCheckResult("Pod must not have the ability to share host namespaces", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to share host namespaces", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should fail when hostPID is set to true",
 			false, true, false, rules.OptionsPSSB002{},
-			rule.FailedCheckResult("Pod must not have the ability to share host namespaces", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to share host namespaces", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should fail when hostIPC is set to true",
 			false, false, true, rules.OptionsPSSB002{},
-			rule.FailedCheckResult("Pod must not have the ability to share host namespaces", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to share host namespaces", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should accept when hostNetwork is set to true and pod matches accept list",
 			true, false, false, acceptedOptions,
@@ -203,8 +203,8 @@ var _ = Describe("#PSS-B002", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod must not have the ability to share host namespaces", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo")),
-			rule.FailedCheckResult("Pod must not have the ability to share host namespaces", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to share host namespaces", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to share host namespaces", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo")),
 		}))
 	})
 
