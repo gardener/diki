@@ -124,16 +124,16 @@ func (r *RulePSSB002) Run(ctx context.Context) (rule.RuleResult, error) {
 			}
 
 			if accepted {
-				msg := cmp.Or(justification, "Pod accepted to have the ability to share host namespaces")
+				msg := cmp.Or(justification, "Pod accepted to have the ability to share host namespaces.")
 				checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
 			} else {
-				checkResults = append(checkResults, rule.FailedCheckResult("Pod has the ability to share host namespaces", podTarget))
+				checkResults = append(checkResults, rule.FailedCheckResult("Pod has the ability to share host namespaces.", podTarget))
 			}
 
 			continue
 		}
 
-		checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to share host namespaces", podTarget))
+		checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to share host namespaces.", podTarget))
 	}
 
 	return rule.Result(r, checkResults...), nil
