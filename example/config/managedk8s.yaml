@@ -335,6 +335,22 @@ providers:                   # contains information about known providers
     name: Pod Security Standards
     version: v0.1.0
     # ruleOptions:
+    # - ruleID: "PSS-B003"
+    #   args:
+    #     acceptedPods:
+    #     - namespaceLabelSelector:
+    #         matchLabels:
+    #           foo: bar
+    #       labelSelector: {}
+    #       justification: "Justification"
+    # - ruleID: "PSS-B002"
+    #   args:
+    #     acceptedPods:
+    #     - namespaceLabelSelector:
+    #         matchLabels:
+    #           foo: bar
+    #       labelSelector: {}
+    #       justification: "Justification"
     # - ruleID: "PSS-B001"
     #   args:
     #     acceptedPods:
