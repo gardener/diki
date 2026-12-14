@@ -29,4 +29,5 @@ func registerV01MergeFuncs(r *merge.Registry, version string) {
 
 	merge.RegisterMergeFunc[rules.OptionsPSSB001](r, key("PSS-B001"))
 	merge.RegisterMergeFunc[rules.OptionsPSSB002](r, key("PSS-B002"))
+	merge.RegisterMergeFunc[rules.OptionsPSSB003](r, key("PSS-B003"))
 }
