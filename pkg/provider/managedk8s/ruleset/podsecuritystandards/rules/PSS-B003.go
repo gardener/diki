@@ -122,6 +122,7 @@ func (r *RulePSSB003) Run(ctx context.Context) (rule.RuleResult, error) {
 			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
+		// Diki privileged pods require privileged mode. During execution, parallel diki rules might create pods.
 		if utils.MatchLabels(pod.Labels, map[string]string{
 			kubepod.LabelComplianceRoleKey: kubepod.LabelComplianceRolePrivPod,
 		}) {
