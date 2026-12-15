@@ -103,9 +103,21 @@ var _ = Describe("#PSS-B004", func() {
 			allowedSC, nil, nil, rules.OptionsPSSB004{},
 			rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
-		Entry("should pass when an allowed capability is added with CAP_ prefix and lower case",
+		Entry("should warn when an allowed capability is added with the CAP_ prefix",
+			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_NET_BIND_SERVICE"}}}, nil, nil, rules.OptionsPSSB004{},
+			rule.WarningCheckResult("Pod contains an allowed capability which is not in the Kubernetes default set's format.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_NET_BIND_SERVICE")),
+		),
+		Entry("should fail when an allowed capability is added in lower case",
+			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"net_bind_service"}}}, nil, nil, rules.OptionsPSSB004{},
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "net_bind_service")),
+		),
+		Entry("should fail when an allowed capability is added with a lower case cap_ prefix",
 			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"cap_net_bind_service"}}}, nil, nil, rules.OptionsPSSB004{},
-			rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "cap_net_bind_service")),
+		),
+		Entry("should return an accepted result when an accept-listed pod adds an allowed capability with the CAP_ prefix",
+			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_CHOWN"}}}, nil, nil, acceptedOptions,
+			rule.AcceptedCheckResult("disallowed capabilities are accepted", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should fail when a container adds a disallowed capability",
 			disallowedSC, nil, nil, rules.OptionsPSSB004{},
@@ -160,6 +172,90 @@ var _ = Describe("#PSS-B004", func() {
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
 			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
 			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "SYS_ADMIN")),
+		}))
+	})
+
+	It("should return one result per disallowed capability when a container adds multiple disallowed capabilities", func() {
+		r := &rules.RulePSSB004{Client: fakeClient, Options: &rules.OptionsPSSB004{}}
+		pod := plainPod.DeepCopy()
+		pod.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"SYS_ADMIN", "NET_ADMIN", "CAP_SYS_PTRACE"}}}
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "NET_ADMIN")),
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_SYS_PTRACE")),
+		}))
+	})
+
+	It("should only report the disallowed capabilities when a container adds both allowed and disallowed capabilities", func() {
+		r := &rules.RulePSSB004{Client: fakeClient, Options: &rules.OptionsPSSB004{}}
+		pod := plainPod.DeepCopy()
+		pod.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"NET_BIND_SERVICE", "SYS_ADMIN", "CHOWN", "NET_ADMIN"}}}
+		pod.Spec.EphemeralContainers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"KILL", "SYS_MODULE"}}}
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "NET_ADMIN")),
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "capability", "SYS_MODULE")),
+		}))
+	})
+
+	It("should report both warnings and failures when containers add disallowed and CAP_ prefixed allowed capabilities", func() {
+		r := &rules.RulePSSB004{Client: fakeClient, Options: &rules.OptionsPSSB004{}}
+		pod := plainPod.DeepCopy()
+		pod.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_CHOWN", "SYS_ADMIN", "KILL"}}}
+		pod.Spec.InitContainers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_SETUID"}}}
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.WarningCheckResult("Pod contains an allowed capability which is not in the Kubernetes default set's format.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_CHOWN")),
+			rule.WarningCheckResult("Pod contains an allowed capability which is not in the Kubernetes default set's format.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "CAP_SETUID")),
+			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+		}))
+	})
+
+	It("should only return the accepted result and no warnings when an accept-listed pod has both", func() {
+		r := &rules.RulePSSB004{Client: fakeClient, Options: &acceptedOptions}
+		pod := plainPod.DeepCopy()
+		pod.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_CHOWN", "SYS_ADMIN"}}}
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.AcceptedCheckResult("disallowed capabilities are accepted", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+		}))
+	})
+
+	It("should return a single accepted result when an accept-listed pod adds multiple disallowed capabilities", func() {
+		r := &rules.RulePSSB004{Client: fakeClient, Options: &acceptedOptions}
+		pod := plainPod.DeepCopy()
+		pod.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"SYS_ADMIN", "NET_ADMIN"}}}
+		pod.Spec.InitContainers[0].SecurityContext = disallowedSC
+
+		Expect(fakeClient.Create(ctx, pod)).To(Succeed())
+		Expect(fakeClient.Create(ctx, namespace)).To(Succeed())
+
+		ruleResult, err := r.Run(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
+			rule.AcceptedCheckResult("disallowed capabilities are accepted", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		}))
 	})
 

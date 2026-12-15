@@ -28,26 +28,6 @@ var (
 	_ option.MergeableOption = &OptionsPSSB004{}
 )
 
-// baselineAllowedCapabilities is the set of capabilities allowed to be added
-// by the Pod Security Standards baseline profile, normalized to upper case
-// without the optional "CAP_" prefix.
-// ref: https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline
-var baselineAllowedCapabilities = sets.New(
-	"AUDIT_WRITE",
-	"CHOWN",
-	"DAC_OVERRIDE",
-	"FOWNER",
-	"FSETID",
-	"KILL",
-	"MKNOD",
-	"NET_BIND_SERVICE",
-	"SETFCAP",
-	"SETGID",
-	"SETPCAP",
-	"SETUID",
-	"SYS_CHROOT",
-)
-
 type RulePSSB004 struct {
 	Client  client.Client
 	Options *OptionsPSSB004
@@ -105,24 +85,55 @@ func (o *OptionsPSSB004) Merge(other option.MergeableOption) (option.MergeableOp
 
 // Run implements [rule.Rule].
 func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
-	const disallowedCapabilitiesFailMessage = "Pod has the ability to add disallowed capabilities."
+	const (
+		disallowedCapabilitiesFailMessage = "Pod has the ability to add disallowed capabilities."
+		nonDefaultFormatWarningMessage    = "Pod contains an allowed capability which is not in the Kubernetes default set's format."
+	)
 
 	var (
 		checkResults []rule.CheckResult
 
-		disallowedCapability = func(sc *corev1.SecurityContext) (corev1.Capability, bool) {
+		// baselineAllowedCapabilities is the set of capabilities allowed to be added
+		// by the Pod Security Standards baseline profile, in the Kubernetes format
+		// (upper case, without the "CAP_" prefix).
+		// ref: https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline
+		baselineAllowedCapabilities = sets.New(
+			"AUDIT_WRITE",
+			"CHOWN",
+			"DAC_OVERRIDE",
+			"FOWNER",
+			"FSETID",
+			"KILL",
+			"MKNOD",
+			"NET_BIND_SERVICE",
+			"SETFCAP",
+			"SETGID",
+			"SETPCAP",
+			"SETUID",
+			"SYS_CHROOT",
+		)
+
+		// getDisallowedCapabilities returns the added capabilities that are not in the baseline allowed set,
+		// and separately the allowed capabilities that are written with the "CAP_" prefix.
+		getDisallowedCapabilities = func(sc *corev1.SecurityContext) (disallowed, nonDefaultFormat []corev1.Capability) {
 			if sc == nil || sc.Capabilities == nil {
-				return "", false
+				return nil, nil
 			}
 
 			for _, c := range sc.Capabilities.Add {
-				normalized := strings.TrimPrefix(strings.ToUpper(string(c)), "CAP_")
-				if !baselineAllowedCapabilities.Has(normalized) {
-					return c, true
+				if baselineAllowedCapabilities.Has(string(c)) {
+					continue
 				}
+
+				if trimmed, found := strings.CutPrefix(string(c), "CAP_"); found && baselineAllowedCapabilities.Has(trimmed) {
+					nonDefaultFormat = append(nonDefaultFormat, c)
+					continue
+				}
+
+				disallowed = append(disallowed, c)
 			}
 
-			return "", false
+			return disallowed, nonDefaultFormat
 		}
 	)
 
@@ -149,23 +160,32 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			failedPodCheckResults []rule.CheckResult
-			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
+			failedPodCheckResults  []rule.CheckResult
+			warningPodCheckResults []rule.CheckResult
+			podTarget              = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
 		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			if capability, found := disallowedCapability(c.SecurityContext); found {
+			disallowed, nonDefaultFormat := getDisallowedCapabilities(c.SecurityContext)
+			for _, capability := range disallowed {
 				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(disallowedCapabilitiesFailMessage, podTarget.With("container", c.Name, "capability", string(capability))))
+			}
+			for _, capability := range nonDefaultFormat {
+				warningPodCheckResults = append(warningPodCheckResults, rule.WarningCheckResult(nonDefaultFormatWarningMessage, podTarget.With("container", c.Name, "capability", string(capability))))
 			}
 		}
 
 		for _, c := range pod.Spec.EphemeralContainers {
-			if capability, found := disallowedCapability(c.SecurityContext); found {
+			disallowed, nonDefaultFormat := getDisallowedCapabilities(c.SecurityContext)
+			for _, capability := range disallowed {
 				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(disallowedCapabilitiesFailMessage, podTarget.With("container", c.Name, "capability", string(capability))))
+			}
+			for _, capability := range nonDefaultFormat {
+				warningPodCheckResults = append(warningPodCheckResults, rule.WarningCheckResult(nonDefaultFormatWarningMessage, podTarget.With("container", c.Name, "capability", string(capability))))
 			}
 		}
 
-		if len(failedPodCheckResults) == 0 {
+		if len(failedPodCheckResults) == 0 && len(warningPodCheckResults) == 0 {
 			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", podTarget))
 			continue
 		}
@@ -181,6 +201,7 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 			continue
 		}
 
+		checkResults = append(checkResults, warningPodCheckResults...)
 		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
