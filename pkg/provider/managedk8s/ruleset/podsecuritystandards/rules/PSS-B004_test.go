@@ -93,27 +93,27 @@ var _ = Describe("#PSS-B004", func() {
 
 		Entry("should pass when no securityContext is set",
 			nil, nil, nil, rules.OptionsPSSB004{},
-			rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have containers that add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when no capabilities are added",
 			&corev1.SecurityContext{}, nil, nil, rules.OptionsPSSB004{},
-			rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have containers that add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass when only baseline-allowed capabilities are added",
 			allowedSC, nil, nil, rules.OptionsPSSB004{},
-			rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have containers that add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should warn when an allowed capability is added with the CAP_ prefix",
 			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_NET_BIND_SERVICE"}}}, nil, nil, rules.OptionsPSSB004{},
-			rule.WarningCheckResult("Pod contains an allowed capability which is not in the Kubernetes default set's format.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_NET_BIND_SERVICE")),
+			rule.WarningCheckResult("Pod has a container that adds an allowed capability using the non-canonical CAP_ prefix.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_NET_BIND_SERVICE")),
 		),
 		Entry("should fail when an allowed capability is added in lower case",
 			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"net_bind_service"}}}, nil, nil, rules.OptionsPSSB004{},
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "net_bind_service")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "net_bind_service")),
 		),
 		Entry("should fail when an allowed capability is added with a lower case cap_ prefix",
 			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"cap_net_bind_service"}}}, nil, nil, rules.OptionsPSSB004{},
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "cap_net_bind_service")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "cap_net_bind_service")),
 		),
 		Entry("should return an accepted result when an accept-listed pod adds an allowed capability with the CAP_ prefix",
 			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_CHOWN"}}}, nil, nil, acceptedOptions,
@@ -121,19 +121,19 @@ var _ = Describe("#PSS-B004", func() {
 		),
 		Entry("should fail when a container adds a disallowed capability",
 			disallowedSC, nil, nil, rules.OptionsPSSB004{},
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
 		),
 		Entry("should fail when an initContainer adds a disallowed capability",
 			nil, disallowedSC, nil, rules.OptionsPSSB004{},
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "SYS_ADMIN")),
 		),
 		Entry("should fail when an ephemeralContainer adds a disallowed capability",
 			nil, nil, disallowedSC, rules.OptionsPSSB004{},
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "capability", "SYS_ADMIN")),
 		),
 		Entry("should report the disallowed capability using its original spelling",
 			&corev1.SecurityContext{Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"CAP_SYS_ADMIN"}}}, nil, nil, rules.OptionsPSSB004{},
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_SYS_ADMIN")),
 		),
 		Entry("should accept a violation with a custom justification when the pod is accept-listed",
 			disallowedSC, nil, nil, acceptedOptions,
@@ -150,11 +150,11 @@ var _ = Describe("#PSS-B004", func() {
 					},
 				},
 			},
-			rule.AcceptedCheckResult("Pod accepted to have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.AcceptedCheckResult("Pod accepted to have containers that add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 		Entry("should pass an accept-listed pod that has no violation",
 			nil, nil, nil, acceptedOptions,
-			rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
+			rule.PassedCheckResult("Pod does not have containers that add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo")),
 		),
 	)
 
@@ -170,8 +170,8 @@ var _ = Describe("#PSS-B004", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "SYS_ADMIN")),
 		}))
 	})
 
@@ -186,9 +186,9 @@ var _ = Describe("#PSS-B004", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "NET_ADMIN")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_SYS_PTRACE")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "NET_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_SYS_PTRACE")),
 		}))
 	})
 
@@ -204,9 +204,9 @@ var _ = Describe("#PSS-B004", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "NET_ADMIN")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "capability", "SYS_MODULE")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "NET_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "ephemeralTest", "capability", "SYS_MODULE")),
 		}))
 	})
 
@@ -222,9 +222,9 @@ var _ = Describe("#PSS-B004", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.WarningCheckResult("Pod contains an allowed capability which is not in the Kubernetes default set's format.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_CHOWN")),
-			rule.WarningCheckResult("Pod contains an allowed capability which is not in the Kubernetes default set's format.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "CAP_SETUID")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.WarningCheckResult("Pod has a container that adds an allowed capability using the non-canonical CAP_ prefix.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "CAP_CHOWN")),
+			rule.WarningCheckResult("Pod has a container that adds an allowed capability using the non-canonical CAP_ prefix.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "initTest", "capability", "CAP_SETUID")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Pod", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
 		}))
 	})
 
@@ -294,8 +294,8 @@ var _ = Describe("#PSS-B004", func() {
 		ruleResult, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(ruleResult.CheckResults).To(Equal([]rule.CheckResult{
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
-			rule.FailedCheckResult("Pod has the ability to add disallowed capabilities.", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "Deployment", "name", "foo", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
+			rule.FailedCheckResult("Pod has a container that adds a disallowed capability.", rule.NewTarget("kind", "DaemonSet", "name", "bar", "namespace", "foo", "container", "test", "capability", "SYS_ADMIN")),
 		}))
 	})
 

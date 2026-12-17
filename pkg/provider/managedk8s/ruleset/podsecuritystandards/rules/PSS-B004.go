@@ -86,8 +86,8 @@ func (o *OptionsPSSB004) Merge(other option.MergeableOption) (option.MergeableOp
 // Run implements [rule.Rule].
 func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 	const (
-		disallowedCapabilitiesFailMessage = "Pod has the ability to add disallowed capabilities."
-		nonDefaultFormatWarningMessage    = "Pod contains an allowed capability which is not in the Kubernetes default set's format."
+		disallowedCapabilitiesFailMessage = "Pod has a container that adds a disallowed capability."
+		nonDefaultFormatWarningMessage    = "Pod has a container that adds an allowed capability using the non-canonical CAP_ prefix."
 	)
 
 	var (
@@ -186,7 +186,7 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 		}
 
 		if len(failedPodCheckResults) == 0 && len(warningPodCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to add disallowed capabilities.", podTarget))
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have containers that add disallowed capabilities.", podTarget))
 			continue
 		}
 
@@ -196,7 +196,7 @@ func (r *RulePSSB004) Run(ctx context.Context) (rule.RuleResult, error) {
 		}
 
 		if accepted {
-			msg := cmp.Or(justification, "Pod accepted to have the ability to add disallowed capabilities.")
+			msg := cmp.Or(justification, "Pod accepted to have containers that add disallowed capabilities.")
 			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
 			continue
 		}
