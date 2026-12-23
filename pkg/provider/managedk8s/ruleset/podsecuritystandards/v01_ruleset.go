@@ -25,6 +25,7 @@ func (r *Ruleset) validateV01RuleOptions(ruleOptions map[string]internalconfig.I
 	allErrs = append(allErrs, validateV01Options[rules.OptionsPSSB002](ruleOptions["PSS-B002"].Args, fldPath.Index(ruleOptions["PSS-B002"].Index).Child("args"))...)
 	allErrs = append(allErrs, validateV01Options[rules.OptionsPSSB003](ruleOptions["PSS-B003"].Args, fldPath.Index(ruleOptions["PSS-B003"].Index).Child("args"))...)
 	allErrs = append(allErrs, validateV01Options[rules.OptionsPSSB004](ruleOptions["PSS-B004"].Args, fldPath.Index(ruleOptions["PSS-B004"].Index).Child("args"))...)
+	allErrs = append(allErrs, validateV01Options[rules.OptionsPSSB006](ruleOptions["PSS-B006"].Args, fldPath.Index(ruleOptions["PSS-B006"].Index).Child("args"))...)
 
 	return allErrs
 }
@@ -51,6 +52,10 @@ func (r *Ruleset) registerV01Rules(ruleOptions map[string]config.RuleOptionsConf
 	if err != nil {
 		return fmt.Errorf("rule option PSS-B004 error: %s", err.Error())
 	}
+	optsPSSB006, err := getV01OptionOrNil[rules.OptionsPSSB006](ruleOptions["PSS-B006"].Args)
+	if err != nil {
+		return fmt.Errorf("rule option PSS-B006 error: %s", err.Error())
+	}
 
 	rules := []rule.Rule{
 		&rules.RulePSSB001{
@@ -75,12 +80,10 @@ func (r *Ruleset) registerV01Rules(ruleOptions map[string]config.RuleOptionsConf
 			"Not implemented.",
 			rule.NotImplemented,
 		),
-		rule.NewSkipRule(
-			"PSS-B006",
-			"Host Ports",
-			"Not implemented.",
-			rule.NotImplemented,
-		),
+		&rules.RulePSSB006{
+			Client:  c,
+			Options: optsPSSB006,
+		},
 		rule.NewSkipRule(
 			"PSS-B007",
 			"Host Probes / Lifecycle Hooks",
