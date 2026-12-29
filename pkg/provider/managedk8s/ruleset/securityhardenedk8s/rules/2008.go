@@ -9,16 +9,13 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	sharedrules "github.com/gardener/diki/pkg/provider/managedk8s/shared/rules"
 	"github.com/gardener/diki/pkg/rule"
-	"github.com/gardener/diki/pkg/shared/kubernetes/option"
+	"github.com/gardener/diki/pkg/shared/kubernetes/rules"
 )
 
 var (
-	_ rule.Rule              = &Rule2008{}
-	_ rule.Severity          = &Rule2008{}
-	_ option.Option          = &Options2008{}
-	_ option.MergeableOption = &Options2008{}
+	_ rule.Rule     = &Rule2008{}
+	_ rule.Severity = &Rule2008{}
 )
 
 type Rule2008 struct {
@@ -26,7 +23,7 @@ type Rule2008 struct {
 	Options *Options2008
 }
 
-type Options2008 = sharedrules.HostPathVolumesOptions
+type Options2008 = rules.HostPathVolumesOptions
 
 func (r *Rule2008) ID() string {
 	return "2008"
@@ -41,10 +38,7 @@ func (r *Rule2008) Severity() rule.SeverityLevel {
 }
 
 func (r *Rule2008) Run(ctx context.Context) (rule.RuleResult, error) {
-	shared := &sharedrules.RuleHostPathVolumes{Client: r.Client, Options: r.Options}
+	shared := &rules.HostPathVolumesCheck{Client: r.Client, Options: r.Options}
 	checkResults, err := shared.Run(ctx)
-	if err != nil {
-		return rule.RuleResult{}, err
-	}
-	return rule.Result(r, checkResults...), nil
+	return rule.Result(r, checkResults...), err
 }

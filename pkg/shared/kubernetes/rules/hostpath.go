@@ -62,15 +62,15 @@ func (o *HostPathVolumesOptions) Merge(other option.MergeableOption) (option.Mer
 	return merged, nil
 }
 
-// RuleHostPathVolumes checks that Pods do not use volumes of type hostPath.
-type RuleHostPathVolumes struct {
+// HostPathVolumesCheck checks that Pods do not use volumes of type hostPath.
+type HostPathVolumesCheck struct {
 	Client  client.Client
 	Options *HostPathVolumesOptions
 }
 
 // Run runs the hostPath volumes check and returns the resulting check results.
 // Callers are expected to wrap the results with [rule.Result] to attach their rule identity.
-func (r *RuleHostPathVolumes) Run(ctx context.Context) ([]rule.CheckResult, error) {
+func (r *HostPathVolumesCheck) Run(ctx context.Context) ([]rule.CheckResult, error) {
 	var checkResults []rule.CheckResult
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
@@ -130,7 +130,7 @@ func (r *RuleHostPathVolumes) Run(ctx context.Context) ([]rule.CheckResult, erro
 	return checkResults, nil
 }
 
-func (r *RuleHostPathVolumes) accepted(podLabels, namespaceLabels map[string]string, volumeName string) (bool, string, error) {
+func (r *HostPathVolumesCheck) accepted(podLabels, namespaceLabels map[string]string, volumeName string) (bool, string, error) {
 	if r.Options == nil {
 		return false, "", nil
 	}

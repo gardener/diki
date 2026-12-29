@@ -15,10 +15,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/gardener/diki/pkg/provider/managedk8s/shared/rules"
 	"github.com/gardener/diki/pkg/rule"
 	"github.com/gardener/diki/pkg/shared/kubernetes/option"
 	"github.com/gardener/diki/pkg/shared/kubernetes/option/mergetest"
+	"github.com/gardener/diki/pkg/shared/kubernetes/rules"
 )
 
 var _ = Describe("#RuleHostPathVolumes", func() {
@@ -69,7 +69,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	})
 
 	It("should pass when no pods are present for evaluation", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
 		checkResults, err := r.Run(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(checkResults).To(Equal([]rule.CheckResult{rule.PassedCheckResult("The cluster does not have any Pods.", rule.NewTarget())}))
@@ -77,7 +77,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 
 	DescribeTable("Run cases",
 		func(volumes []corev1.Volume, options rules.HostPathVolumesOptions, expectedResult rule.CheckResult) {
-			r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &options}
+			r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &options}
 			pod := plainPod.DeepCopy()
 			pod.Spec.Volumes = volumes
 
@@ -128,7 +128,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	)
 
 	It("should return one result per hostPath volume when multiple are present", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
 		pod := plainPod.DeepCopy()
 		pod.Spec.Volumes = []corev1.Volume{
 			{Name: "host-one", VolumeSource: corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/one"}}},
@@ -147,7 +147,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	})
 
 	It("should skip diki privileged pods", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
 		pod := plainPod.DeepCopy()
 		pod.Labels = map[string]string{"compliance.gardener.cloud/role": "diki-privileged-pod"}
 		pod.Spec.Volumes = []corev1.Volume{hostPathVolume}
@@ -163,7 +163,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	})
 
 	It("should return correct targets when pods have owner references", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{}}
 
 		replicaSet := &appsv1.ReplicaSet{
 			ObjectMeta: metav1.ObjectMeta{
@@ -203,7 +203,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	})
 
 	It("should accept all volumes that match the globbing pattern when a pod is matched", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{
 			AcceptedPods: []option.AcceptedPodVolumes{
 				{
 					AcceptedNamespacedObject: option.AcceptedNamespacedObject{
@@ -247,7 +247,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	})
 
 	It("should accept all volume names when a full wildcard is used", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{
 			AcceptedPods: []option.AcceptedPodVolumes{
 				{
 					AcceptedNamespacedObject: option.AcceptedNamespacedObject{
@@ -290,7 +290,7 @@ var _ = Describe("#RuleHostPathVolumes", func() {
 	})
 
 	It("should accept a volume if there are more than one options that target its pod", func() {
-		r := &rules.RuleHostPathVolumes{Client: fakeClient, Options: &rules.HostPathVolumesOptions{
+		r := &rules.HostPathVolumesCheck{Client: fakeClient, Options: &rules.HostPathVolumesOptions{
 			AcceptedPods: []option.AcceptedPodVolumes{
 				{
 					AcceptedNamespacedObject: option.AcceptedNamespacedObject{
