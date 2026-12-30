@@ -81,15 +81,31 @@ func (r *RulePSSB009) Severity() rule.SeverityLevel {
 	return rule.SeverityMedium
 }
 
+// Run implements [rule.Rule].
 func (r *RulePSSB009) Run(ctx context.Context) (rule.RuleResult, error) {
+	const seLinuxFailMessage = "Pod has the ability to set forbidden SELinux options."
+
+	type seLinuxViolation struct{ key, value string }
+
 	var (
-		checkResults        []rule.CheckResult
-		allowedTypes        = []string{"container_t", "container_init_t", "container_kvm_t", "container_engine_t"}
-		validSELinuxOptions = func(seLinuxOptions *corev1.SELinuxOptions) bool {
-			return seLinuxOptions == nil ||
-				(seLinuxOptions.User == "" &&
-					seLinuxOptions.Role == "" &&
-					(seLinuxOptions.Type == "" || slices.Contains(allowedTypes, seLinuxOptions.Type)))
+		checkResults = []rule.CheckResult{}
+		allowedTypes = []string{"container_t", "container_init_t", "container_kvm_t", "container_engine_t"}
+
+		getSeLinuxViolations = func(opts *corev1.SELinuxOptions) []seLinuxViolation {
+			if opts == nil {
+				return nil
+			}
+			var violations []seLinuxViolation
+			if opts.User != "" {
+				violations = append(violations, seLinuxViolation{"seLinuxUser", opts.User})
+			}
+			if opts.Role != "" {
+				violations = append(violations, seLinuxViolation{"seLinuxRole", opts.Role})
+			}
+			if opts.Type != "" && !slices.Contains(allowedTypes, opts.Type) {
+				violations = append(violations, seLinuxViolation{"seLinuxType", opts.Type})
+			}
+			return violations
 		}
 	)
 
@@ -116,60 +132,49 @@ func (r *RulePSSB009) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
-
-			checkSELinuxOptions = func(seLinuxOptions *corev1.SELinuxOptions, target rule.Target) error {
-				if validSELinuxOptions(seLinuxOptions) {
-					return nil
-				}
-
-				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
-					return err
-				} else if accepted {
-					msg := cmp.Or(justification, "Pod accepted to set forbidden SELinux options.")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not set forbidden SELinux options.", target))
-				}
-				return nil
-			}
+			failedPodCheckResults []rule.CheckResult
+			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
 		if pod.Spec.SecurityContext != nil {
-			if err := checkSELinuxOptions(pod.Spec.SecurityContext.SELinuxOptions, podTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			for _, v := range getSeLinuxViolations(pod.Spec.SecurityContext.SELinuxOptions) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(seLinuxFailMessage, podTarget.With(v.key, v.value)))
 			}
 		}
 
-		for _, container := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			containerTarget := podTarget.With("container", container.Name)
-			var seLinuxOptions *corev1.SELinuxOptions
-
-			if container.SecurityContext != nil {
-				seLinuxOptions = container.SecurityContext.SELinuxOptions
-			}
-			if err := checkSELinuxOptions(seLinuxOptions, containerTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
+			if c.SecurityContext != nil {
+				for _, v := range getSeLinuxViolations(c.SecurityContext.SELinuxOptions) {
+					failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(seLinuxFailMessage, podTarget.With("container", c.Name, v.key, v.value)))
+				}
 			}
 		}
 
-		for _, ephemeralContainer := range pod.Spec.EphemeralContainers {
-			containerTarget := podTarget.With("container", ephemeralContainer.Name)
-			var seLinuxOptions *corev1.SELinuxOptions
-
-			if ephemeralContainer.SecurityContext != nil {
-				seLinuxOptions = ephemeralContainer.SecurityContext.SELinuxOptions
-			}
-			if err := checkSELinuxOptions(seLinuxOptions, containerTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		for _, c := range pod.Spec.EphemeralContainers {
+			if c.SecurityContext != nil {
+				for _, v := range getSeLinuxViolations(c.SecurityContext.SELinuxOptions) {
+					failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(seLinuxFailMessage, podTarget.With("container", c.Name, v.key, v.value)))
+				}
 			}
 		}
 
-		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod uses allowed SELinux options.", podTarget))
+		if len(failedPodCheckResults) == 0 {
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to set forbidden SELinux options.", podTarget))
+			continue
 		}
-		checkResults = append(checkResults, podCheckResults...)
+
+		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+		if err != nil {
+			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		}
+
+		if accepted {
+			msg := cmp.Or(justification, "Pod accepted to have the ability to set forbidden SELinux options.")
+			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			continue
+		}
+
+		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
 	return rule.Result(r, checkResults...), nil
