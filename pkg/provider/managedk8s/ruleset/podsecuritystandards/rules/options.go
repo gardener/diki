@@ -9,5 +9,6 @@ type RuleOption interface {
 		OptionsPSSB002 |
 		OptionsPSSB003 |
 		OptionsPSSB004 |
+		OptionsPSSB005 |
 		OptionsPSSB006
 }
