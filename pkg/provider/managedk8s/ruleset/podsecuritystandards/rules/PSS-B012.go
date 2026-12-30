@@ -80,25 +80,29 @@ func (r *RulePSSB012) Severity() rule.SeverityLevel {
 	return rule.SeverityMedium
 }
 
+// Run implements [rule.Rule].
 func (r *RulePSSB012) Run(ctx context.Context) (rule.RuleResult, error) {
-	var checkResults []rule.CheckResult
+	const sysctlFailMessage = "Pod has the ability to use unsafe sysctls."
 
-	allowedSysctls := []string{
-		"kernel.shm_rmid_forced",
-		"net.ipv4.ip_local_port_range",
-		"net.ipv4.ip_local_reserved_ports",
-		"net.ipv4.ip_unprivileged_port_start",
-		"net.ipv4.ping_group_range",
-		"net.ipv4.tcp_fin_timeout",
-		"net.ipv4.tcp_keepalive_intvl",
-		"net.ipv4.tcp_keepalive_probes",
-		"net.ipv4.tcp_keepalive_time",
-		"net.ipv4.tcp_notsent_lowat",
-		"net.ipv4.tcp_rmem",
-		"net.ipv4.tcp_slow_start_after_idle",
-		"net.ipv4.tcp_syncookies",
-		"net.ipv4.tcp_wmem",
-	}
+	var (
+		checkResults   []rule.CheckResult
+		allowedSysctls = []string{
+			"kernel.shm_rmid_forced",
+			"net.ipv4.ip_local_port_range",
+			"net.ipv4.ip_local_reserved_ports",
+			"net.ipv4.ip_unprivileged_port_start",
+			"net.ipv4.ping_group_range",
+			"net.ipv4.tcp_fin_timeout",
+			"net.ipv4.tcp_keepalive_intvl",
+			"net.ipv4.tcp_keepalive_probes",
+			"net.ipv4.tcp_keepalive_time",
+			"net.ipv4.tcp_notsent_lowat",
+			"net.ipv4.tcp_rmem",
+			"net.ipv4.tcp_slow_start_after_idle",
+			"net.ipv4.tcp_syncookies",
+			"net.ipv4.tcp_wmem",
+		}
+	)
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
 	if err != nil {
@@ -123,31 +127,35 @@ func (r *RulePSSB012) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
+			failedPodCheckResults []rule.CheckResult
+			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
 		if pod.Spec.SecurityContext != nil {
 			for _, sysctl := range pod.Spec.SecurityContext.Sysctls {
-				if slices.Contains(allowedSysctls, sysctl.Name) {
-					continue
-				}
-
-				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
-					return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
-				} else if accepted {
-					msg := cmp.Or(justification, "Pod accepted to use unsafe sysctl.")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, podTarget))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not use unsafe sysctl.", podTarget))
+				if !slices.Contains(allowedSysctls, sysctl.Name) {
+					failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(sysctlFailMessage, podTarget.With("sysctl", sysctl.Name)))
 				}
 			}
 		}
 
-		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not use unsafe sysctls.", podTarget))
+		if len(failedPodCheckResults) == 0 {
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to use unsafe sysctls.", podTarget))
+			continue
 		}
-		checkResults = append(checkResults, podCheckResults...)
+
+		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+		if err != nil {
+			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		}
+
+		if accepted {
+			msg := cmp.Or(justification, "Pod accepted to have the ability to use unsafe sysctls.")
+			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			continue
+		}
+
+		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
 	return rule.Result(r, checkResults...), nil
