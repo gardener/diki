@@ -7,7 +7,6 @@ package rules
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
@@ -84,7 +83,54 @@ func (r *RulePSSB007) Severity() rule.SeverityLevel {
 
 // Run implements [rule.Rule].
 func (r *RulePSSB007) Run(ctx context.Context) (rule.RuleResult, error) {
-	var checkResults []rule.CheckResult
+	const hostProbeFailMessage = "Pod has the ability to use host probes or lifecycle hooks."
+
+	type handlerHost struct {
+		handler string
+		host    string
+	}
+
+	var (
+		checkResults []rule.CheckResult
+
+		// getHandlerHosts returns every probe and lifecycle hook handler that sets a host, together with that host.
+		getHandlerHosts = func(livenessProbe, readinessProbe, startupProbe *corev1.Probe, lifecycle *corev1.Lifecycle) []handlerHost {
+			var handlerHosts []handlerHost
+
+			appendHosts := func(handler string, httpGet *corev1.HTTPGetAction, tcpSocket *corev1.TCPSocketAction) {
+				if httpGet != nil && httpGet.Host != "" {
+					handlerHosts = append(handlerHosts, handlerHost{handler: handler + ".httpGet", host: httpGet.Host})
+				}
+				if tcpSocket != nil && tcpSocket.Host != "" {
+					handlerHosts = append(handlerHosts, handlerHost{handler: handler + ".tcpSocket", host: tcpSocket.Host})
+				}
+			}
+
+			for _, p := range []struct {
+				name  string
+				probe *corev1.Probe
+			}{
+				{"livenessProbe", livenessProbe},
+				{"readinessProbe", readinessProbe},
+				{"startupProbe", startupProbe},
+			} {
+				if p.probe != nil {
+					appendHosts(p.name, p.probe.HTTPGet, p.probe.TCPSocket)
+				}
+			}
+
+			if lifecycle != nil {
+				if lifecycle.PostStart != nil {
+					appendHosts("lifecycle.postStart", lifecycle.PostStart.HTTPGet, lifecycle.PostStart.TCPSocket)
+				}
+				if lifecycle.PreStop != nil {
+					appendHosts("lifecycle.preStop", lifecycle.PreStop.HTTPGet, lifecycle.PreStop.TCPSocket)
+				}
+			}
+
+			return handlerHosts
+		}
+	)
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
 	if err != nil {
@@ -109,84 +155,39 @@ func (r *RulePSSB007) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
+			failedPodCheckResults []rule.CheckResult
+			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
-		reportHost := func(containerName, handler, probeType, host string) error {
-			target := podTarget.With("container", containerName, "details", fmt.Sprintf("%s.%s.host: %s", handler, probeType, host))
-			if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
-				return err
-			} else if accepted {
-				msg := cmp.Or(justification, "Pod accepted to set a host in probes or lifecycle hooks.")
-				podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-			} else {
-				podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not set a host in probes or lifecycle hooks.", target))
-			}
-			return nil
-		}
-
-		checkHandler := func(containerName, handler string, httpGet *corev1.HTTPGetAction, tcpSocket *corev1.TCPSocketAction) error {
-			if httpGet != nil && httpGet.Host != "" {
-				if err := reportHost(containerName, handler, "httpGet", httpGet.Host); err != nil {
-					return err
-				}
-			}
-			if tcpSocket != nil && tcpSocket.Host != "" {
-				if err := reportHost(containerName, handler, "tcpSocket", tcpSocket.Host); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-
-		checkContainer := func(containerName string, livenessProbe, readinessProbe, startupProbe *corev1.Probe, lifecycle *corev1.Lifecycle) error {
-			for _, p := range []struct {
-				name  string
-				probe *corev1.Probe
-			}{
-				{"livenessProbe", livenessProbe},
-				{"readinessProbe", readinessProbe},
-				{"startupProbe", startupProbe},
-			} {
-				if p.probe == nil {
-					continue
-				}
-				if err := checkHandler(containerName, p.name, p.probe.HTTPGet, p.probe.TCPSocket); err != nil {
-					return err
-				}
-			}
-
-			if lifecycle != nil {
-				if lifecycle.PostStart != nil {
-					if err := checkHandler(containerName, "lifecycle.postStart", lifecycle.PostStart.HTTPGet, lifecycle.PostStart.TCPSocket); err != nil {
-						return err
-					}
-				}
-				if lifecycle.PreStop != nil {
-					if err := checkHandler(containerName, "lifecycle.preStop", lifecycle.PreStop.HTTPGet, lifecycle.PreStop.TCPSocket); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		}
-
-		for _, container := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			if err := checkContainer(container.Name, container.LivenessProbe, container.ReadinessProbe, container.StartupProbe, container.Lifecycle); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
-			}
-		}
-		for _, ephemeralContainer := range pod.Spec.EphemeralContainers {
-			if err := checkContainer(ephemeralContainer.Name, ephemeralContainer.LivenessProbe, ephemeralContainer.ReadinessProbe, ephemeralContainer.StartupProbe, ephemeralContainer.Lifecycle); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
+			for _, h := range getHandlerHosts(c.LivenessProbe, c.ReadinessProbe, c.StartupProbe, c.Lifecycle) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(hostProbeFailMessage, podTarget.With("container", c.Name, "handler", h.handler, "host", h.host)))
 			}
 		}
 
-		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not set a host in probes or lifecycle hooks.", podTarget))
+		for _, c := range pod.Spec.EphemeralContainers {
+			for _, h := range getHandlerHosts(c.LivenessProbe, c.ReadinessProbe, c.StartupProbe, c.Lifecycle) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(hostProbeFailMessage, podTarget.With("container", c.Name, "handler", h.handler, "host", h.host)))
+			}
 		}
-		checkResults = append(checkResults, podCheckResults...)
+
+		if len(failedPodCheckResults) == 0 {
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to use host probes or lifecycle hooks.", podTarget))
+			continue
+		}
+
+		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+		if err != nil {
+			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		}
+
+		if accepted {
+			msg := cmp.Or(justification, "Pod accepted to have the ability to use host probes or lifecycle hooks.")
+			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			continue
+		}
+
+		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
 	return rule.Result(r, checkResults...), nil
