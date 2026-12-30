@@ -81,13 +81,9 @@ func (r *RulePSSB010) Severity() rule.SeverityLevel {
 	return rule.SeverityMedium
 }
 
+// Run implements [rule.Rule].
 func (r *RulePSSB010) Run(ctx context.Context) (rule.RuleResult, error) {
-	var (
-		checkResults   []rule.CheckResult
-		validProcMount = func(procMount *corev1.ProcMountType) bool {
-			return procMount == nil || *procMount == corev1.DefaultProcMount
-		}
-	)
+	const procMountFailMessage = "Pod has the ability to use a non-default /proc mount type."
 
 	pods, err := kubeutils.GetPods(ctx, r.Client, "", labels.NewSelector(), 300)
 	if err != nil {
@@ -110,56 +106,43 @@ func (r *RulePSSB010) Run(ctx context.Context) (rule.RuleResult, error) {
 		return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget("kind", "ReplicaSetList"))), nil
 	}
 
+	var checkResults []rule.CheckResult
+
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
-
-			checkProcMount = func(procMount *corev1.ProcMountType, target rule.Target) error {
-				if validProcMount(procMount) {
-					return nil
-				}
-
-				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
-					return err
-				} else if accepted {
-					msg := cmp.Or(justification, "Pod accepted to use a non-default /proc mount type.")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must not use a non-default /proc mount type.", target))
-				}
-				return nil
-			}
+			failedPodCheckResults []rule.CheckResult
+			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
-		for _, container := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			containerTarget := podTarget.With("container", container.Name)
-			var procMount *corev1.ProcMountType
-
-			if container.SecurityContext != nil {
-				procMount = container.SecurityContext.ProcMount
-			}
-			if err := checkProcMount(procMount, containerTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
+			if c.SecurityContext != nil && c.SecurityContext.ProcMount != nil && *c.SecurityContext.ProcMount != corev1.DefaultProcMount {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(procMountFailMessage, podTarget.With("container", c.Name, "procMount", string(*c.SecurityContext.ProcMount))))
 			}
 		}
 
-		for _, ephemeralContainer := range pod.Spec.EphemeralContainers {
-			containerTarget := podTarget.With("container", ephemeralContainer.Name)
-			var procMount *corev1.ProcMountType
-
-			if ephemeralContainer.SecurityContext != nil {
-				procMount = ephemeralContainer.SecurityContext.ProcMount
-			}
-			if err := checkProcMount(procMount, containerTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		for _, c := range pod.Spec.EphemeralContainers {
+			if c.SecurityContext != nil && c.SecurityContext.ProcMount != nil && *c.SecurityContext.ProcMount != corev1.DefaultProcMount {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(procMountFailMessage, podTarget.With("container", c.Name, "procMount", string(*c.SecurityContext.ProcMount))))
 			}
 		}
 
-		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod uses the default /proc mount type.", podTarget))
+		if len(failedPodCheckResults) == 0 {
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to use a non-default /proc mount type.", podTarget))
+			continue
 		}
-		checkResults = append(checkResults, podCheckResults...)
+
+		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+		if err != nil {
+			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		}
+
+		if accepted {
+			msg := cmp.Or(justification, "Pod accepted to have the ability to use a non-default /proc mount type.")
+			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			continue
+		}
+
+		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
 	return rule.Result(r, checkResults...), nil
