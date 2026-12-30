@@ -82,11 +82,26 @@ func (r *RulePSSB008) Severity() rule.SeverityLevel {
 	return rule.SeverityMedium
 }
 
+// Run implements [rule.Rule].
 func (r *RulePSSB008) Run(ctx context.Context) (rule.RuleResult, error) {
+	const (
+		appArmorFailMessage      = "Pod has the ability to use disallowed AppArmor profiles."
+		appArmorAnnotationPrefix = "container.apparmor.security.beta.kubernetes.io/"
+	)
+
 	var (
-		checkResults      []rule.CheckResult
-		validAppArmorType = func(appArmorProfile *corev1.AppArmorProfile) bool {
-			return appArmorProfile == nil || appArmorProfile.Type == corev1.AppArmorProfileTypeRuntimeDefault || appArmorProfile.Type == corev1.AppArmorProfileTypeLocalhost
+		checkResults []rule.CheckResult
+
+		// isDisallowedAppArmorProfile reports whether the profile overrides the default with a type other than RuntimeDefault or Localhost.
+		isDisallowedAppArmorProfile = func(appArmorProfile *corev1.AppArmorProfile) bool {
+			return appArmorProfile != nil &&
+				appArmorProfile.Type != corev1.AppArmorProfileTypeRuntimeDefault &&
+				appArmorProfile.Type != corev1.AppArmorProfileTypeLocalhost
+		}
+
+		// isDisallowedAppArmorAnnotation reports whether the annotation value is anything other than runtime/default or localhost/*.
+		isDisallowedAppArmorAnnotation = func(value string) bool {
+			return value != "runtime/default" && !strings.HasPrefix(value, "localhost/")
 		}
 	)
 
@@ -113,63 +128,49 @@ func (r *RulePSSB008) Run(ctx context.Context) (rule.RuleResult, error) {
 
 	for _, pod := range filteredPods {
 		var (
-			podCheckResults []rule.CheckResult
-			podTarget       = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
-
-			checkAppArmorProfile = func(appArmorProfile *corev1.AppArmorProfile, containerName string, target rule.Target) error {
-				if appArmorProfile == nil && containerName != "" {
-					annotationValue, ok := pod.Annotations["container.apparmor.security.beta.kubernetes.io/"+containerName]
-					if !ok || annotationValue == "runtime/default" || strings.HasPrefix(annotationValue, "localhost/") {
-						return nil
-					}
-				} else if validAppArmorType(appArmorProfile) {
-					return nil
-				}
-
-				if accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels); err != nil {
-					return err
-				} else if accepted {
-					msg := cmp.Or(justification, "Pod accepted to use unallowed AppArmor profile.")
-					podCheckResults = append(podCheckResults, rule.AcceptedCheckResult(msg, target))
-				} else {
-					podCheckResults = append(podCheckResults, rule.FailedCheckResult("Pod must use an allowed AppArmor profile.", target))
-				}
-				return nil
-			}
+			failedPodCheckResults []rule.CheckResult
+			podTarget             = kubeutils.TargetWithPod(rule.NewTarget(), pod, replicaSets)
 		)
 
-		if pod.Spec.SecurityContext != nil {
-			if err := checkAppArmorProfile(pod.Spec.SecurityContext.AppArmorProfile, "", podTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+		if pod.Spec.SecurityContext != nil && isDisallowedAppArmorProfile(pod.Spec.SecurityContext.AppArmorProfile) {
+			failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(appArmorFailMessage, podTarget.With("appArmorProfile", string(pod.Spec.SecurityContext.AppArmorProfile.Type))))
+		}
+
+		for _, c := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
+			if c.SecurityContext != nil && isDisallowedAppArmorProfile(c.SecurityContext.AppArmorProfile) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(appArmorFailMessage, podTarget.With("container", c.Name, "appArmorProfile", string(c.SecurityContext.AppArmorProfile.Type))))
+			}
+			if value, ok := pod.Annotations[appArmorAnnotationPrefix+c.Name]; ok && isDisallowedAppArmorAnnotation(value) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(appArmorFailMessage, podTarget.With("container", c.Name, "appArmorAnnotation", value)))
 			}
 		}
 
-		for _, container := range slices.Concat(pod.Spec.Containers, pod.Spec.InitContainers) {
-			containerTarget := podTarget.With("container", container.Name)
-			var appArmorProfile *corev1.AppArmorProfile
-			if container.SecurityContext != nil {
-				appArmorProfile = container.SecurityContext.AppArmorProfile
+		for _, c := range pod.Spec.EphemeralContainers {
+			if c.SecurityContext != nil && isDisallowedAppArmorProfile(c.SecurityContext.AppArmorProfile) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(appArmorFailMessage, podTarget.With("container", c.Name, "appArmorProfile", string(c.SecurityContext.AppArmorProfile.Type))))
 			}
-			if err := checkAppArmorProfile(appArmorProfile, container.Name, containerTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
+			if value, ok := pod.Annotations[appArmorAnnotationPrefix+c.Name]; ok && isDisallowedAppArmorAnnotation(value) {
+				failedPodCheckResults = append(failedPodCheckResults, rule.FailedCheckResult(appArmorFailMessage, podTarget.With("container", c.Name, "appArmorAnnotation", value)))
 			}
 		}
 
-		for _, ephemeralContainer := range pod.Spec.EphemeralContainers {
-			containerTarget := podTarget.With("container", ephemeralContainer.Name)
-			var appArmorProfile *corev1.AppArmorProfile
-			if ephemeralContainer.SecurityContext != nil {
-				appArmorProfile = ephemeralContainer.SecurityContext.AppArmorProfile
-			}
-			if err := checkAppArmorProfile(appArmorProfile, ephemeralContainer.Name, containerTarget); err != nil {
-				return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
-			}
+		if len(failedPodCheckResults) == 0 {
+			checkResults = append(checkResults, rule.PassedCheckResult("Pod does not have the ability to use disallowed AppArmor profiles.", podTarget))
+			continue
 		}
 
-		if len(podCheckResults) == 0 {
-			checkResults = append(checkResults, rule.PassedCheckResult("Pod uses an allowed AppArmor profile.", podTarget))
+		accepted, justification, err := r.accepted(pod.Labels, namespaces[pod.Namespace].Labels)
+		if err != nil {
+			return rule.Result(r, rule.ErroredCheckResult(err.Error(), rule.NewTarget())), nil
 		}
-		checkResults = append(checkResults, podCheckResults...)
+
+		if accepted {
+			msg := cmp.Or(justification, "Pod accepted to have the ability to use disallowed AppArmor profiles.")
+			checkResults = append(checkResults, rule.AcceptedCheckResult(msg, podTarget))
+			continue
+		}
+
+		checkResults = append(checkResults, failedPodCheckResults...)
 	}
 
 	return rule.Result(r, checkResults...), nil
