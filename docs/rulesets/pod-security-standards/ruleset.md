@@ -5,7 +5,7 @@
 The Pod Security Standards ruleset checks pods running in a Kubernetes cluster against the official [Kubernetes Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/). It implements both the **Baseline** and **Restricted** profiles as individual rules, enabling fine-grained compliance checking and reporting.
 
 - The **Baseline** profile (rules PSS-B001 to PSS-B012) prevents known privilege escalations and is minimally restrictive.
-- The **Restricted** profile (rules PSS-R001 to PSS-R006) enforces current pod hardening best practices.
+- The **Restricted** profile (rules PSS-R001 to PSS-R007) enforces current pod hardening best practices.
 
 The version documented here is [v0.1.0](pod-security-standards-v0.1.0.yaml).
 
@@ -248,4 +248,24 @@ spec:
         - ALL
         add:
         - NET_BIND_SERVICE
+```
+---
+
+### PSS-R007 - Cgroup Options <a id="PSS-R007"></a>
+
+#### Description
+Granting a container write access to its own cgroup subtree must be disallowed. This is an alpha policy since Kubernetes v1.38.
+
+#### Fix
+Do not set `securityContext.cgroupOptions.mountMode` on any container, or set it to `ReadOnly`.
+
+``` yaml
+apiVersion: v1
+kind: Pod
+spec:
+  containers:
+  - name: ...
+    securityContext:
+      cgroupOptions:
+        mountMode: ReadOnly
 ```
