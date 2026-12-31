@@ -385,6 +385,16 @@ providers:                   # contains information about known providers
     #           foo: bar
     #       labelSelector: {}
     #       justification: "Justification"
+    # - ruleID: "PSS-R001"
+    #   args:
+    #     acceptedPods:
+    #     - namespaceLabelSelector:
+    #         matchLabels:
+    #           foo: bar
+    #       labelSelector: {}
+    #       justification: "Justification"
+    #       volumeNames:
+    #       - "vol-*"
 # metadata: # optional, additional metadata to be added to summary json report
 #   foo: bar
 #   bar:

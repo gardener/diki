@@ -59,7 +59,7 @@ rules:
 # Restricted Profile
 - id: PSS-R001
   name: "Volume Types"
-  description: "The Restricted policy only permits the following volume types: configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected, secret."
+  description: "The Restricted policy only permits the following volume types: configMap, csi, downwardAPI, emptyDir, ephemeral, image, persistentVolumeClaim, projected, secret."
   severity: "MEDIUM"
 - id: PSS-R002
   name: "Privilege Escalation"
