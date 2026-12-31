@@ -160,6 +160,12 @@ func (r *Ruleset) registerV01Rules(ruleOptions map[string]config.RuleOptionsConf
 			"Not implemented.",
 			rule.NotImplemented,
 		),
+		rule.NewSkipRule(
+			"PSS-R007",
+			"Cgroup Options",
+			"Not implemented.",
+			rule.NotImplemented,
+		),
 	}
 
 	for i, r := range rules {
@@ -178,7 +184,7 @@ func (r *Ruleset) registerV01Rules(ruleOptions map[string]config.RuleOptionsConf
 
 	// check that the registered rules equal
 	// the number of rules in that ruleset version
-	expectedRules := 18
+	expectedRules := 19
 	if len(rules) != expectedRules {
 		return fmt.Errorf("revision expects %d registered rules, but got: %d", expectedRules, len(rules))
 	}

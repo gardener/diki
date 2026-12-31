@@ -81,3 +81,7 @@ rules:
   name: "Capabilities (Restricted)"
   description: "Containers must drop ALL capabilities, and are only permitted to add back NET_BIND_SERVICE."
   severity: "MEDIUM"
+- id: PSS-R007
+  name: "Cgroup Options"
+  description: "Granting a container write access to its own cgroup subtree must be disallowed."
+  severity: "MEDIUM"
